@@ -47,7 +47,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "build:web": "expo export -p web",
+    "build:web": "expo export -p web && node outils/pwa.js",
     "typecheck": "tsc --noEmit"
   },
   "private": true

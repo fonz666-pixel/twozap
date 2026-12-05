@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -23,7 +24,7 @@ type Creneau = {
 export default function Seances() {
   const { adherentId } = useSession();
   const { donnees: d, erreur, chargement, recharger } = useChargement(async () => {
-    const [resume, historique, creneaux, avantages, statut, invites] = await Promise.all([
+    const [resume, historique, creneaux, avantages, statut, invites, sante] = await Promise.all([
       chargerResumeAdherent(adherentId!),
       supabase.from('sessions').select('id, date, duree_min, intensite, ressenti, activity:activities(nom)')
         .eq('adherent_id', adherentId!).order('date', { ascending: false }).limit(15).then(verifier),
@@ -32,6 +33,7 @@ export default function Seances() {
       supabase.from('adherents').select('statut:statuts_membre(libelle, couleur)').eq('id', adherentId!).single().then(verifier),
       supabase.from('invites').select('id, prenom, code, statut, slot:slots!inner(debut, activity:activities(nom))')
         .eq('adherent_id', adherentId!).eq('statut', 'prevu').gte('slot.debut', new Date().toISOString()).then(verifier),
+      supabase.from('health_screening').select('valide_le').eq('adherent_id', adherentId!).order('rempli_le', { ascending: false }).limit(1).then(verifier),
     ]);
     return {
       ...resume,
@@ -40,6 +42,7 @@ export default function Seances() {
       avantages: avantages as Avantage[],
       statut: (statut as any).statut,
       invites: invites as any[],
+      sante: ((sante as any[])[0] ?? null) as { valide_le: string | null } | null,
     };
   }, [adherentId]);
 
@@ -106,10 +109,32 @@ export default function Seances() {
             ))}
           </Carte>
 
+          {d.solde === 0 ? (
+            <Carte accent={couleurs.rouge}>
+              <Texte gras>Votre carnet est vide</Texte>
+              <Texte doux petit>Votre coach le recharge à la salle : vous recevez un e-mail et pouvez réserver aussitôt.</Texte>
+            </Carte>
+          ) : null}
+          {!d.sante?.valide_le ? (
+            <Carte accent={couleurs.orange} onPress={d.sante ? undefined : () => router.push('/questionnaire-sante')}>
+              <Texte gras>Questionnaire de santé</Texte>
+              <Texte doux petit>
+                {d.sante ? 'Envoyé : en attente de validation par votre coach. Vous recevrez un e-mail.'
+                  : 'Obligatoire avant une séance EMS ou cryothérapie : 1 minute. Toucher pour le remplir.'}
+              </Texte>
+            </Carte>
+          ) : null}
+
           <Avantages liste={d.avantages} statut={d.statut?.libelle !== 'Membre' ? d.statut : undefined} />
 
           {message ? (
-            <Carte accent={message.ok ? couleurs.vert : couleurs.rouge}><Texte>{message.texte}</Texte></Carte>
+            <Carte accent={message.ok ? couleurs.vert : couleurs.rouge}>
+              <Texte>{message.texte}</Texte>
+              {message.ok ? <Texte doux petit style={{ marginTop: 4 }}>Un e-mail de confirmation vous est envoyé.</Texte> : null}
+              {!message.ok && /questionnaire/i.test(message.texte) && !d.sante ? (
+                <Bouton titre="Remplir le questionnaire" onPress={() => router.push('/questionnaire-sante')} style={{ marginTop: espace.s }} />
+              ) : null}
+            </Carte>
           ) : null}
           {lienInvite ? (
             <Carte accent={couleurs.vert}>

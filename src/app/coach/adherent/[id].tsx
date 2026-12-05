@@ -2,6 +2,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 
 import { AccesQr } from '@/components/acces-qr';
+import { CarnetCoach } from '@/components/carnet-coach';
+import { QuestionnaireCoach } from '@/components/questionnaire-coach';
 import { MontreEtRecords } from '@/components/montre-records';
 import { ProgrammeAdherent } from '@/components/programme-adherent';
 import { StatutMembre } from '@/components/statut-membre';
@@ -33,7 +35,7 @@ export default function FicheAdherent() {
       supabase.from('measurements').select('assessment_id, type, valeur, unite').eq('adherent_id', id).then(verifier),
       supabase.from('sessions').select('id, date, intensite, ressenti, note_coach, activity:activities(nom)').eq('adherent_id', id).order('date', { ascending: false }).limit(5).then(verifier),
       supabase.from('readiness_checks').select('date, score, commentaire').eq('adherent_id', id).order('date', { ascending: false }).limit(1).then(verifier),
-      supabase.from('health_screening').select('valide_le, consentement_signe').eq('adherent_id', id).order('rempli_le', { ascending: false }).limit(1).then(verifier),
+      supabase.from('health_screening').select('id, rempli_le, reponses, precisions, valide_le, consentement_signe').eq('adherent_id', id).order('rempli_le', { ascending: false }).limit(1).then(verifier),
       supabase.from('hr_zones').select('*').eq('adherent_id', id).order('date', { ascending: false }).limit(1).then(verifier),
     ]);
     return {
@@ -111,6 +113,8 @@ export default function FicheAdherent() {
               )}
             </Carte>
           </View>
+          <CarnetCoach adherentId={id} prenom={p.prenom} onFait={recharger} />
+          <QuestionnaireCoach q={d.screening} onFait={recharger} />
           {d.forme?.commentaire ? (
             <Carte accent={couleurs.orange}>
               <Texte>« {d.forme.commentaire} »</Texte>

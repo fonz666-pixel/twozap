@@ -1,3 +1,4 @@
+import { JournalEmails } from '@/components/journal-emails';
 import { Carte, Ecran, Ligne, Pastille, SousTitre, Texte } from '@/components/ui';
 import { useChargement, verifier } from '@/lib/donnees';
 import { euros } from '@/lib/format';
@@ -32,6 +33,7 @@ export default function Reglages() {
     <Ecran titre="Réglages" sousTitre="Paramètres modifiables par les coachs" chargement={chargement && !d} erreur={erreur} recharger={recharger}>
       {d ? (
         <>
+          <JournalEmails />
           <SousTitre>Seuils et règles</SousTitre>
           {d.reglages.map((r) => (
             <Carte key={r.cle} style={{ paddingVertical: espace.m }}>

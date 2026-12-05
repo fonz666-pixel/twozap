@@ -25,7 +25,7 @@ export function Avantages({ liste, statut, coach }: { liste: Avantage[]; statut?
               {Array.from({ length: a.quantite }).map((_, i) => (
                 <View key={i} style={{
                   flex: 1, height: 10, borderRadius: 5,
-                  backgroundColor: i < reste ? couleurs.primaire : couleurs.betonClair,
+                  backgroundColor: i < reste ? couleurs.primaire : couleurs.piste,
                 }} />
               ))}
             </View>

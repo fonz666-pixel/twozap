@@ -171,7 +171,7 @@ export default function Seances() {
             {[[null, 'Toutes'] as [string | null, string], ...activites].map(([id, nom]) => (
               <Pressable key={id ?? 'toutes'} onPress={() => setActivite(id)}
                 style={{ paddingHorizontal: espace.m, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: couleurs.bordure,
-                         backgroundColor: activite === id ? couleurs.marron : couleurs.carte }}>
+                         backgroundColor: activite === id ? couleurs.primaire : couleurs.carte }}>
                 <Texte petit gras style={{ color: activite === id ? couleurs.fond : couleurs.texte }}>{nom}</Texte>
               </Pressable>
             ))}

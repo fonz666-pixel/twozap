@@ -1,19 +1,24 @@
-import { Text } from 'react-native';
+import type { LucideIcon } from 'lucide-react-native';
+import { View } from 'react-native';
 
-import { couleurs } from '@/theme';
+import { couleurs, polices } from '@/theme';
 
 /** Options communes des barres d'onglets (adhérent et coach). */
 export const optionsOnglets = {
   headerShown: false,
-  // Barre chocolat (le « zap » de la fresque), onglet actif en orange.
+  // Barre presque noire, onglet actif en orange.
   tabBarActiveTintColor: couleurs.primaire,
-  tabBarInactiveTintColor: couleurs.betonClair,
-  tabBarStyle: { backgroundColor: couleurs.marron, borderTopWidth: 0, height: 64, paddingBottom: 8, paddingTop: 4 },
-  tabBarLabelStyle: { fontSize: 11, fontWeight: '600' as const },
+  tabBarInactiveTintColor: couleurs.texteDoux,
+  tabBarStyle: { backgroundColor: couleurs.barre, borderTopWidth: 1, borderTopColor: couleurs.bordure, height: 68, paddingBottom: 10, paddingTop: 6 },
+  tabBarLabelStyle: { fontSize: 11, fontFamily: polices.moyen },
 };
 
-/** Icône d'onglet provisoire (symbole) : à remplacer par les pictos de la charte. */
-export const icone = (symbole: string) =>
-  function Icone({ focused }: { focused: boolean }) {
-    return <Text style={{ fontSize: 20, opacity: focused ? 1 : 0.55 }}>{symbole}</Text>;
+/** Icône d'onglet vectorielle (Lucide), soulignée d'un point orange quand l'onglet est actif. */
+export const icone = (Icone: LucideIcon) =>
+  function IconeOnglet({ focused, color }: { focused: boolean; color: unknown }) {
+    return (
+      <View style={{ alignItems: 'center' }}>
+        <Icone size={22} color={String(color)} strokeWidth={focused ? 2.4 : 1.8} />
+      </View>
+    );
   };

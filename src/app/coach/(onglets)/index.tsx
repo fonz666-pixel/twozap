@@ -84,7 +84,7 @@ export default function Adherents() {
               paddingHorizontal: espace.m,
               paddingVertical: 6,
               borderRadius: 999,
-              backgroundColor: filtre === f ? couleurs.marron : couleurs.carte,
+              backgroundColor: filtre === f ? couleurs.primaire : couleurs.carte,
               borderWidth: 1,
               borderColor: couleurs.bordure,
             }}>

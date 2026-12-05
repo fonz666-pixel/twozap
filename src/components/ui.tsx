@@ -15,7 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Motif } from '@/components/fresque';
-import { arrondi, couleurs, espace, largeurMax, texte } from '@/theme';
+import { arrondi, couleurs, espace, largeurMax, polices, texte } from '@/theme';
 
 /** Écran défilant, centré sur ordinateur, avec « tirer pour recharger ». */
 export function Ecran({
@@ -85,7 +85,7 @@ export function Texte({
       style={[
         styles.texte,
         doux && { color: couleurs.texteDoux },
-        gras && { fontWeight: '700' },
+        gras && { fontFamily: polices.gras, fontWeight: '700' },
         petit && { fontSize: texte.petit },
         style,
       ]}>
@@ -106,7 +106,10 @@ export function Carte({
   onPress?: () => void;
 }) {
   const contenu = (
-    <View style={[styles.carte, accent ? { borderLeftWidth: 5, borderLeftColor: accent } : null, style]}>{children}</View>
+    <View style={[styles.carte, style]}>
+      {accent ? <View style={{ position: 'absolute', left: 0, top: espace.l, width: 3, height: 26, borderTopRightRadius: 3, borderBottomRightRadius: 3, backgroundColor: accent }} /> : null}
+      {children}
+    </View>
   );
   if (!onPress) return contenu;
   return (
@@ -136,11 +139,11 @@ export function Bouton({
       onPress={onPress}
       style={({ pressed }) => [
         styles.bouton,
-        plein ? { backgroundColor: couleurs.primaire } : { borderWidth: 1.5, borderColor: couleurs.marron },
+        plein ? { backgroundColor: couleurs.primaire } : { borderWidth: 1.5, borderColor: couleurs.bordure, backgroundColor: couleurs.carteHaute },
         (pressed || desactive) && { opacity: 0.6 },
         style,
       ]}>
-      <Text style={[styles.boutonTexte, { color: plein ? couleurs.surPrimaire : couleurs.marron }]}>{titre}</Text>
+      <Text style={[styles.boutonTexte, { color: plein ? couleurs.surPrimaire : couleurs.texte }]}>{titre}</Text>
     </Pressable>
   );
 }
@@ -180,10 +183,10 @@ export function Vide({ children }: { children: ReactNode }) {
 const styles = StyleSheet.create({
   fond: { flex: 1, backgroundColor: couleurs.fond },
   contenu: { padding: espace.l, paddingBottom: espace.xxl * 2, width: '100%', maxWidth: largeurMax, alignSelf: 'center' },
-  titre: { fontSize: texte.titre, fontWeight: '900', color: couleurs.marron, marginBottom: espace.l, letterSpacing: -0.5 },
-  sousTitre: { fontSize: texte.grand, fontWeight: '800', color: couleurs.marron },
-  trait: { height: 4, width: 36, borderRadius: 2, backgroundColor: couleurs.primaire, marginTop: 3, transform: [{ skewX: '-20deg' }] },
-  texte: { fontSize: texte.normal, color: couleurs.texte, lineHeight: 21 },
+  titre: { fontSize: texte.titre, fontFamily: polices.titre, color: couleurs.titre, marginBottom: espace.l, letterSpacing: 0.2, textTransform: 'uppercase' },
+  sousTitre: { fontSize: 22, fontFamily: polices.titre, color: couleurs.titre, letterSpacing: 0.3, textTransform: 'uppercase' },
+  trait: { height: 3, width: 28, borderRadius: 2, backgroundColor: couleurs.primaire, marginTop: 3, transform: [{ skewX: '-20deg' }] },
+  texte: { fontSize: texte.normal, fontFamily: polices.texte, color: couleurs.texte, lineHeight: 21 },
   carte: {
     backgroundColor: couleurs.carte,
     borderRadius: arrondi.m,
@@ -192,10 +195,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: couleurs.bordure,
   },
-  bouton: { borderRadius: arrondi.m, paddingVertical: espace.m, paddingHorizontal: espace.l, alignItems: 'center' },
-  boutonTexte: { fontSize: texte.normal, fontWeight: '700' },
+  bouton: { borderRadius: 999, paddingVertical: 14, paddingHorizontal: espace.l, alignItems: 'center' },
+  boutonTexte: { fontSize: texte.normal, fontFamily: polices.gras, fontWeight: '700' },
   pastille: { borderWidth: 1, borderRadius: 999, paddingHorizontal: espace.s, paddingVertical: 2, alignSelf: 'flex-start' },
-  pastilleTexte: { fontSize: texte.petit, fontWeight: '700' },
+  pastilleTexte: { fontSize: texte.petit, fontFamily: polices.gras, fontWeight: '700' },
   ligne: { flexDirection: 'row', alignItems: 'center', paddingVertical: espace.xs, gap: espace.s },
   champ: {
     borderWidth: 1,
@@ -203,10 +206,11 @@ const styles = StyleSheet.create({
     borderRadius: arrondi.s,
     padding: espace.m,
     fontSize: texte.normal,
-    backgroundColor: couleurs.fond,
+    backgroundColor: couleurs.carteHaute,
     color: couleurs.texte,
+    fontFamily: polices.texte,
   },
-  chiffre: { fontSize: texte.enorme, fontWeight: '800', color: couleurs.marron },
+  chiffre: { fontSize: texte.enorme, fontFamily: polices.chiffre, color: couleurs.titre, lineHeight: texte.enorme * 1.05 },
 });
 
 /** Champ de saisie avec libellé. */
@@ -235,6 +239,7 @@ export function Champ({
         onChangeText={onChange}
         keyboardType={clavier ?? 'default'}
         placeholder={placeholder}
+        placeholderTextColor={couleurs.texteDoux}
         autoCapitalize={clavier === 'email-address' ? 'none' : 'sentences'}
         style={styles.champ}
       />
@@ -267,10 +272,10 @@ export function Choix<T extends string>({
               paddingVertical: espace.s,
               borderRadius: arrondi.s,
               borderWidth: 1.5,
-              borderColor: v === valeur ? couleurs.marron : couleurs.bordure,
+              borderColor: v === valeur ? couleurs.primaire : couleurs.bordure,
               backgroundColor: v === valeur ? couleurs.primaireClair : couleurs.carte,
             }}>
-            <Text style={{ color: couleurs.texte, fontWeight: v === valeur ? '700' : '400' }}>{l}</Text>
+            <Text style={{ color: couleurs.texte, fontFamily: v === valeur ? polices.gras : polices.texte }}>{l}</Text>
           </Pressable>
         ))}
       </View>

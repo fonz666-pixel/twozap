@@ -116,7 +116,7 @@ export default function Planning() {
       {d && d.jours.length === 0 ? <Vide>Aucun créneau sur la période.</Vide> : null}
       {(d?.jours ?? []).map(([jour, creneaux]) => (
         <Carte key={jour}>
-          <Texte gras style={{ fontSize: 17, color: couleurs.marron, marginBottom: espace.xs }}>{dateLongue(creneaux[0].debut)}</Texte>
+          <Texte gras style={{ fontSize: 17, color: couleurs.titre, marginBottom: espace.xs }}>{dateLongue(creneaux[0].debut)}</Texte>
           {creneaux.map((c: any) => {
             const resas = (c.bookings as any[]).filter((b) => b.statut !== 'annulee');
             const invites = (c.invites as any[]).filter((i) => i.statut !== 'annule');

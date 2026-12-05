@@ -40,6 +40,7 @@ export default function Connexion() {
         <Texte gras style={{ marginBottom: espace.s }}>Se connecter</Texte>
         <TextInput
           style={styles.champ}
+          placeholderTextColor={couleurs.texteDoux}
           placeholder="E-mail"
           autoCapitalize="none"
           keyboardType="email-address"
@@ -48,6 +49,7 @@ export default function Connexion() {
         />
         <TextInput
           style={styles.champ}
+          placeholderTextColor={couleurs.texteDoux}
           placeholder="Mot de passe"
           secureTextEntry
           value={motDePasse}
@@ -59,7 +61,7 @@ export default function Connexion() {
       </Carte>
 
       {DEMO.actif ? (
-        <Carte style={{ backgroundColor: couleurs.primaireClair }}>
+        <Carte accent={couleurs.primaire}>
           <Texte gras>Démonstration</Texte>
           <Texte doux petit style={{ marginBottom: espace.m }}>
             Données entièrement fictives. Choisissez un compte :
@@ -69,7 +71,7 @@ export default function Connexion() {
               key={c.email}
               titre={c.libelle}
               variante="contour"
-              style={{ marginBottom: espace.s, backgroundColor: couleurs.carte }}
+              style={{ marginBottom: espace.s }}
               onPress={() => seConnecter(c.email, DEMO.motDePasse)}
               desactive={envoi}
             />
@@ -98,6 +100,7 @@ const styles = StyleSheet.create({
     padding: espace.m,
     fontSize: texte.normal,
     marginBottom: espace.s,
-    backgroundColor: couleurs.fond,
+    backgroundColor: couleurs.carteHaute,
+    color: couleurs.texte,
   },
 });

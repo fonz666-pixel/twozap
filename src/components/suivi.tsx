@@ -42,7 +42,7 @@ function Puce({ actif, libelle, onPress }: { actif: boolean; libelle: string; on
         paddingHorizontal: espace.m,
         paddingVertical: 6,
         borderRadius: 999,
-        backgroundColor: actif ? couleurs.marron : couleurs.carte,
+        backgroundColor: actif ? couleurs.primaire : couleurs.carte,
         borderWidth: 1,
         borderColor: couleurs.bordure,
       }}>

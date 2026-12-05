@@ -44,9 +44,9 @@ export function Fresque({ hauteur = 220, style }: { hauteur?: number; style?: St
   return (
     <View style={[{ height: hauteur, overflow: 'hidden' }, style]}>
       <Svg width="100%" height="100%" viewBox="0 0 400 220" preserveAspectRatio="xMidYMid slice">
-        <Rect x="0" y="0" width="400" height="220" fill={couleurs.betonClair} />
+        <Rect x="0" y="0" width="400" height="220" fill={couleurs.mur} />
         {/* bande blanche en diagonale */}
-        <Path d="M-20 120 L420 40 L420 70 L-20 150 Z" fill="#FFFFFF" opacity={0.75} />
+        <Path d="M-20 120 L420 40 L420 70 L-20 150 Z" fill="#FFFFFF" opacity={0.12} />
         {/* grands arcs fins blancs */}
         <Circle cx="60" cy="190" r="70" fill="none" stroke="#FFFFFF" strokeWidth="2" opacity={0.7} />
         <Circle cx="330" cy="40" r="55" fill="none" stroke="#FFFFFF" strokeWidth="1.5" opacity={0.6} />
@@ -114,11 +114,11 @@ export function Logo({ taille = 52, sousTitre }: { taille?: number; sousTitre?: 
         </View>
         <Text style={{ fontSize: taille, lineHeight: taille * 1.05, fontWeight: '900', fontStyle: 'italic', letterSpacing: -1 }}>
           <Text style={{ color: couleurs.primaire }}>two</Text>
-          <Text style={{ color: couleurs.marron }}>zap</Text>
+          <Text style={{ color: couleurs.creme }}>zap</Text>
         </Text>
       </View>
       {sousTitre ? (
-        <Text style={{ marginTop: 6, color: couleurs.marron, fontSize: 13, fontWeight: '700', letterSpacing: 3, textTransform: 'uppercase' }}>
+        <Text style={{ marginTop: 6, color: couleurs.texteDoux, fontSize: 13, fontWeight: '700', letterSpacing: 3, textTransform: 'uppercase' }}>
           {sousTitre}
         </Text>
       ) : null}

@@ -114,6 +114,7 @@ export default function Adherents() {
         <Bouton titre="+ Nouvel adhérent" onPress={() => router.push('/coach/nouvel-adherent')} style={{ flexGrow: 1 }} />
         <Bouton titre="Importer InBody" variante="contour" onPress={() => router.push('/coach/import-inbody')} style={{ flexGrow: 1 }} />
         <Bouton titre="Projet Mérignac" variante="contour" onPress={() => router.push('/coach/projet')} style={{ flexGrow: 1 }} />
+        <Bouton titre="Fichier clients" variante="contour" onPress={() => router.push('/coach/fichier-clients')} style={{ flexGrow: 1 }} />
       </View>
       {donnees ? (
         <>

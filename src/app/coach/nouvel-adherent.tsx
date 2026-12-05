@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
 import { Bouton, Carte, Champ, Choix, Ecran, lireNombre, Texte } from '@/components/ui';
@@ -7,8 +7,10 @@ import { couleurs, espace } from '@/theme';
 
 /** Création d'un adhérent par le coach (fonction serveur creer-adherent). */
 export default function NouvelAdherent() {
+  // Venue du fichier clients : nom prérempli, la ligne est reliée à la fiche créée.
+  const { nom: nomFichier, fichier } = useLocalSearchParams<{ nom?: string; fichier?: string }>();
   const [f, setF] = useState({
-    prenom: '', nom: '', email: '', telephone: '', date_naissance: '',
+    prenom: '', nom: nomFichier ?? '', email: '', telephone: '', date_naissance: '',
     sexe: 'F' as 'F' | 'H' | 'autre', public_cible: 'bien_etre' as 'bien_etre' | 'performance',
     objectif_principal: '', frequence_cible: '2', inbody_id: '',
   });
@@ -36,6 +38,7 @@ export default function NouvelAdherent() {
       try { message = (await (error as any)?.context?.json())?.erreur ?? message; } catch {}
       return setErreur(message ?? 'Erreur inconnue');
     }
+    if (fichier) await supabase.from('fichier_clients').update({ adherent_id: data.adherent_id }).eq('id', fichier);
     // Direction la saisie du bilan initial, obligatoire à l'entrée.
     router.replace({ pathname: '/coach/bilan/[id]', params: { id: data.adherent_id, initial: '1' } });
   }

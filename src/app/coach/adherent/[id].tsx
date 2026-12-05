@@ -1,0 +1,149 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import { View } from 'react-native';
+
+import { Bouton, Carte, Chiffre, Ecran, Ligne, Pastille, SousTitre, Texte } from '@/components/ui';
+import { lireReglages, useChargement, verifier } from '@/lib/donnees';
+import { dateCourte, dateLongue, LIBELLES_MESURE, nombre } from '@/lib/format';
+import { supabase } from '@/lib/supabase';
+import { dateFinCarnet, solde } from '@/metier/carnet';
+import { couleurFeu, feuForme, MENTION_FORME } from '@/metier/forme';
+import { couleurs, espace } from '@/theme';
+
+const MESURES_FICHE = ['poids', 'masse_grasse_pct', 'masse_musculaire', 'graisse_viscerale'];
+
+/** Fiche adhérent (lot 1 : consultation). Saisie de bilan, courbes et import InBody : lot 2. */
+export default function FicheAdherent() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { donnees: d, erreur, chargement, recharger } = useChargement(async () => {
+    const [reglages, adherent, achats, bilans, mesures, seances, formes, screening, zones] = await Promise.all([
+      lireReglages(),
+      supabase
+        .from('adherents')
+        .select('*, profile:profiles!adherents_profile_id_fkey(*), coach:profiles!adherents_coach_id_fkey(prenom), etape:methode_etapes(nom)')
+        .eq('id', id)
+        .single()
+        .then(verifier),
+      supabase.from('package_purchases').select('seances_restantes, achete_le').eq('adherent_id', id).then(verifier),
+      supabase.from('assessments').select('id, date, type').eq('adherent_id', id).order('date').then(verifier),
+      supabase.from('measurements').select('assessment_id, type, valeur, unite').eq('adherent_id', id).then(verifier),
+      supabase.from('sessions').select('id, date, intensite, ressenti, note_coach, activity:activities(nom)').eq('adherent_id', id).order('date', { ascending: false }).limit(5).then(verifier),
+      supabase.from('readiness_checks').select('date, score, commentaire').eq('adherent_id', id).order('date', { ascending: false }).limit(1).then(verifier),
+      supabase.from('health_screening').select('valide_le, consentement_signe').eq('adherent_id', id).order('rempli_le', { ascending: false }).limit(1).then(verifier),
+      supabase.from('hr_zones').select('*').eq('adherent_id', id).order('date', { ascending: false }).limit(1).then(verifier),
+    ]);
+    return {
+      reglages,
+      a: adherent as any,
+      solde: solde(achats as any[]),
+      bilans: bilans as any[],
+      mesures: mesures as any[],
+      seances: seances as any[],
+      forme: (formes as any[])[0] ?? null,
+      screening: (screening as any[])[0] ?? null,
+      zones: (zones as any[])[0] ?? null,
+    };
+  }, [id]);
+
+  const p = d?.a.profile;
+  const age = p?.date_naissance ? Math.floor((Date.now() - new Date(p.date_naissance).getTime()) / 31557600000) : null;
+  const fin = d ? dateFinCarnet(d.solde, Number(d.a.frequence_cible)) : null;
+  const val = (bilanId: string, type: string) => d?.mesures.find((m) => m.assessment_id === bilanId && m.type === type);
+
+  return (
+    <Ecran
+      titre={p ? `${p.prenom} ${p.nom}` : 'Fiche adhérent'}
+      sousTitre={d ? `${d.a.public_cible === 'performance' ? 'Performance' : 'Bien-être'}${age ? ` · ${age} ans` : ''} · coach ${d.a.coach?.prenom ?? '—'}` : undefined}
+      chargement={chargement && !d}
+      erreur={erreur}
+      recharger={recharger}>
+      <Bouton titre="← Retour" variante="contour" onPress={() => router.canGoBack() ? router.back() : router.navigate('/coach')} style={{ marginBottom: espace.l }} />
+      {d ? (
+        <>
+          <Carte>
+            <Ligne libelle="Objectif" valeur={d.a.objectif_principal} />
+            <Ligne libelle="Étape de la méthode" valeur={d.a.etape?.nom ?? '—'} />
+            <Ligne libelle="Fréquence cible" valeur={`${String(d.a.frequence_cible).replace('.', ',')} / semaine`} />
+            <Ligne libelle="Entré le" valeur={dateCourte(d.a.date_entree)} />
+            <Ligne libelle="Téléphone" valeur={p.telephone ?? '—'} />
+            <Ligne libelle="Identifiant InBody" valeur={d.a.inbody_id ?? '—'} />
+            <Ligne
+              libelle="Contre-indications"
+              valeur={
+                d.screening?.valide_le ? (
+                  <Pastille texte="Questionnaire validé" couleur={couleurs.vert} />
+                ) : (
+                  <Pastille texte="À valider" couleur={couleurs.rouge} />
+                )
+              }
+            />
+          </Carte>
+
+          <View style={{ flexDirection: 'row', gap: espace.m }}>
+            <Carte style={{ flex: 1 }}>
+              <Chiffre valeur={d.solde} legende="séances restantes" couleur={d.solde <= 2 ? couleurs.rouge : undefined} />
+              {fin ? <Texte doux petit>vide vers le {dateCourte(fin)}</Texte> : null}
+            </Carte>
+            <Carte style={{ flex: 1 }}>
+              {d.forme ? (
+                <>
+                  <Chiffre
+                    valeur={d.forme.score}
+                    legende={`forme du ${dateCourte(d.forme.date)}`}
+                    couleur={couleurFeu(feuForme(d.forme.score, d.reglages.score_forme_seuils))}
+                  />
+                </>
+              ) : (
+                <Texte doux>Pas de questionnaire</Texte>
+              )}
+            </Carte>
+          </View>
+          {d.forme?.commentaire ? (
+            <Carte accent={couleurs.orange}>
+              <Texte>« {d.forme.commentaire} »</Texte>
+            </Carte>
+          ) : null}
+          <Texte doux petit style={{ marginBottom: espace.s }}>{MENTION_FORME}</Texte>
+
+          <SousTitre>Bilans ({d.bilans.length})</SousTitre>
+          {d.bilans.slice().reverse().map((b) => (
+            <Carte key={b.id} style={{ paddingVertical: espace.m }}>
+              <Texte gras>
+                {dateLongue(b.date)} · {b.type}
+              </Texte>
+              <Texte doux petit>
+                {MESURES_FICHE.map((t) => {
+                  const m = val(b.id, t);
+                  return m ? `${LIBELLES_MESURE[t]} ${nombre(Number(m.valeur))} ${m.unite}` : null;
+                })
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Texte>
+            </Carte>
+          ))}
+
+          {d.zones ? (
+            <>
+              <SousTitre>Zones de fréquence cardiaque (test VO2 max)</SousTitre>
+              <Carte>
+                {(d.zones.zones as any[]).map((z) => (
+                  <Ligne key={z.zone} libelle={`Zone ${z.zone} · ${z.nom}`} valeur={`${z.min} – ${z.max} bpm`} />
+                ))}
+              </Carte>
+            </>
+          ) : null}
+
+          <SousTitre>Dernières séances</SousTitre>
+          {d.seances.map((s) => (
+            <Carte key={s.id} style={{ paddingVertical: espace.m }}>
+              <Ligne libelle={`${dateCourte(s.date)} · ${s.activity?.nom ?? ''}`} valeur={`${s.intensite}/10`} />
+              {s.ressenti ? <Texte doux petit>« {s.ressenti} »{s.note_coach ? ` · ${s.note_coach}` : ''}</Texte> : null}
+            </Carte>
+          ))}
+          <Texte doux petit style={{ marginTop: espace.m }}>
+            Saisie de bilan, courbes et import InBody : lot 2. Journal de séance et réglage de la fréquence : lot 3.
+          </Texte>
+        </>
+      ) : null}
+    </Ecran>
+  );
+}

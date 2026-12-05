@@ -1,0 +1,20 @@
+# Démo web de Twozap (build web d'Expo)
+[build]
+  command = "npm run build:web"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+  EXPO_OFFLINE = "1"
+
+# Application à page unique : toutes les adresses servent index.html
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# La démo ne doit pas être indexée par les moteurs de recherche
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"

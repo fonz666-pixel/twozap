@@ -1,56 +1,62 @@
-# Welcome to your Expo app 👋
+# Twozap : POC de l'application
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Application de suivi des adhérents de Twozap (coaching sportif, Bordeaux).
+POC démontrable sur téléphone, **données 100 % fictives**. Brief : v3 du 5 décembre 2026.
 
-## Get started
+## Pile technique
+- **Expo (SDK 58) + Expo Router**, TypeScript : un seul code pour le web (démo), iPhone et Android.
+- **Supabase** : projet `twozap` (`bcjexzmngpsmzkqynega`, Paris). Auth, Postgres, sécurité ligne par ligne (RLS).
+- **Netlify** : build web (`netlify.toml`), sur un compte dédié à Twozap.
 
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+## Arborescence
+```
+src/
+  app/                    écrans (Expo Router : un fichier = un écran)
+    connexion.tsx         connexion + comptes de démo
+    (adherent)/           onglets adhérent : accueil, parcours, progression, séances, boutique
+    coach/(onglets)/      onglets coach : adhérents, planning, publications, réglages
+    coach/adherent/[id]   fiche adhérent
+  metier/                 règles métier commentées (carnet, forme, alertes, promos)
+  lib/                    connexion Supabase, session, requêtes, mise en forme
+  components/             composants d'interface
+  theme.ts                charte graphique (un seul fichier à changer)
+  config.ts               adresse Supabase, comptes de démo
+supabase/
+  migrations/             schéma (toutes les tables du POC) et sécurité
+  seed.sql                données de démo (efface tout et recrée)
+exemples/
+  inbody_lb120_exemple.csv  export Lookin'Body 120 fictif (pour le lot 2)
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+## Comptes de démonstration
+Mot de passe commun : `Twozap-demo-2026` (boutons directs sur l'écran de connexion).
+- Coachs : `patrice.demo@example.com`, `christophe.demo@example.com`
+- Adhérents : `sophie`, `julie`, `camille`, `michel` (bien-être), `thomas`, `nicolas`, `yanis` (performance), `antoine` (carnet presque vide), tous en `<prenom>.demo@example.com`.
 
-### Other setup steps
+**À retirer avant toute donnée réelle** (`DEMO.actif = false` dans `src/config.ts` et suppression des comptes).
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+## Commandes
+```bash
+npm install
+npx expo start            # développement (touche w pour le web)
+npm run typecheck
+npm run build:web         # version web dans dist/
+```
+Hors ligne vis-à-vis des services Expo : préfixer par `EXPO_OFFLINE=1`.
 
-## Learn more
+## Règles importantes
+- Tout paramètre métier est en base (`reglages`, `methode_etapes`, `activities`, `packages`, `inbody_column_map`) : jamais en dur dans les écrans.
+- Les choix provisoires du brief sont marqués **[HYPOTHÈSE]** dans le code et `hypothese = true` dans `reglages`.
+- Le rôle d'un compte n'est jamais lu depuis le client : tout nouveau compte est « adherent », un coach est désigné en base.
+- Données de santé (`health_screening`, `measurements`, `fitness_tests`, `hr_zones`, `device_data`) séparées de l'identité (`profiles`).
 
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+## Avancement
+| Lot | Contenu | État |
+|---|---|---|
+| 1 | Socle : Expo, Supabase, auth, rôles, thème, navigation, seed, build web | fait (à valider) |
+| 2 | Suivi + import InBody | à faire |
+| 3 | Séances et carnets | à faire |
+| 4 | Forme du jour | à faire |
+| 5 | Contenus et promos | à faire |
+| 6 | Boutique (Stripe test) | à faire |
+| 7 | Finition démo | à faire |

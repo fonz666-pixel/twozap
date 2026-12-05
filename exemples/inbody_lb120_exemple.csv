@@ -1,0 +1,5 @@
+ID,Nom,Date du test,Poids,Masse musculaire squelettique,Masse grasse,Pourcentage de masse grasse,Eau corporelle totale,IMC,Aire de graisse viscérale,Métabolisme de base
+TZ-1001,Sophie Marchand,2026-12-04 09:12,72.4,25.7,21.4,29.6,37.2,26.6,94,1472
+TZ-1002,Julie Bernard,2026-12-04 10:05,59.8,25.1,14.3,23.9,33.2,21.2,73,1365
+TZ-1005,Thomas Lefèvre,2026-12-04 17:40,93.6,46.3,13.0,13.9,58.9,27.9,42,2109
+TZ-9999,Inconnu Dupont,2026-12-04 18:20,80.1,33.0,20.5,25.6,43.6,25.3,82,1650

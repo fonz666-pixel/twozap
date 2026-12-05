@@ -5,9 +5,10 @@ import { couleurs } from '@/theme';
 /** Options communes des barres d'onglets (adhérent et coach). */
 export const optionsOnglets = {
   headerShown: false,
-  tabBarActiveTintColor: couleurs.marron,
-  tabBarInactiveTintColor: couleurs.texteDoux,
-  tabBarStyle: { backgroundColor: couleurs.carte, borderTopColor: couleurs.bordure, height: 64, paddingBottom: 8, paddingTop: 4 },
+  // Barre chocolat (le « zap » de la fresque), onglet actif en orange.
+  tabBarActiveTintColor: couleurs.primaire,
+  tabBarInactiveTintColor: couleurs.betonClair,
+  tabBarStyle: { backgroundColor: couleurs.marron, borderTopWidth: 0, height: 64, paddingBottom: 8, paddingTop: 4 },
   tabBarLabelStyle: { fontSize: 11, fontWeight: '600' as const },
 };
 

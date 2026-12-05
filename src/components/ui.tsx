@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Motif } from '@/components/fresque';
 import { arrondi, couleurs, espace, largeurMax, texte } from '@/theme';
 
 /** Écran défilant, centré sur ordinateur, avec « tirer pour recharger ». */
@@ -37,7 +38,13 @@ export function Ecran({
       <ScrollView
         contentContainerStyle={styles.contenu}
         refreshControl={recharger ? <RefreshControl refreshing={false} onRefresh={recharger} /> : undefined}>
-        {titre ? <Titre>{titre}</Titre> : null}
+        {titre ? (
+          // Titre façon fresque : motif (boule, pastille, cible) à droite.
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Titre style={{ flex: 1 }}>{titre}</Titre>
+            <View style={{ marginTop: -espace.m, marginRight: -espace.s }}><Motif taille={44} /></View>
+          </View>
+        ) : null}
         {sousTitre ? <Texte doux style={{ marginTop: -espace.s, marginBottom: espace.l }}>{sousTitre}</Texte> : null}
         {erreur ? <Carte><Texte style={{ color: couleurs.rouge }}>Erreur : {erreur}</Texte></Carte> : null}
         {chargement ? <ActivityIndicator color={couleurs.primaire} style={{ marginTop: espace.xxl }} /> : children}
@@ -50,8 +57,14 @@ export function Titre({ children, style }: { children: ReactNode; style?: StyleP
   return <Text style={[styles.titre, style]}>{children}</Text>;
 }
 
+/** Sous-titre souligné d'un coup de bombe orange. */
 export function SousTitre({ children, style }: { children: ReactNode; style?: StyleProp<TextStyle> }) {
-  return <Text style={[styles.sousTitre, style]}>{children}</Text>;
+  return (
+    <View style={{ alignSelf: 'flex-start', marginTop: espace.l, marginBottom: espace.s }}>
+      <Text style={[styles.sousTitre, style]}>{children}</Text>
+      <View style={styles.trait} />
+    </View>
+  );
 }
 
 export function Texte({
@@ -167,8 +180,9 @@ export function Vide({ children }: { children: ReactNode }) {
 const styles = StyleSheet.create({
   fond: { flex: 1, backgroundColor: couleurs.fond },
   contenu: { padding: espace.l, paddingBottom: espace.xxl * 2, width: '100%', maxWidth: largeurMax, alignSelf: 'center' },
-  titre: { fontSize: texte.titre, fontWeight: '800', color: couleurs.marron, marginBottom: espace.l },
-  sousTitre: { fontSize: texte.grand, fontWeight: '700', color: couleurs.marron, marginTop: espace.l, marginBottom: espace.s },
+  titre: { fontSize: texte.titre, fontWeight: '900', color: couleurs.marron, marginBottom: espace.l, letterSpacing: -0.5 },
+  sousTitre: { fontSize: texte.grand, fontWeight: '800', color: couleurs.marron },
+  trait: { height: 4, width: 36, borderRadius: 2, backgroundColor: couleurs.primaire, marginTop: 3, transform: [{ skewX: '-20deg' }] },
   texte: { fontSize: texte.normal, color: couleurs.texte, lineHeight: 21 },
   carte: {
     backgroundColor: couleurs.carte,

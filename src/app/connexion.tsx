@@ -1,7 +1,8 @@
 import { Redirect } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 
+import { Fresque, Logo } from '@/components/fresque';
 import { Bouton, Carte, Ecran, Texte } from '@/components/ui';
 import { DEMO } from '@/config';
 import { useSession } from '@/lib/session';
@@ -28,9 +29,12 @@ export default function Connexion() {
   return (
     <Ecran>
       <View style={styles.entete}>
-        <Text style={styles.logo}>TWOZAP</Text>
-        <Texte doux>Coaching sportif personnalisé · Bordeaux</Texte>
+        <Fresque hauteur={210} />
+        <View style={styles.bulle}>
+          <Logo taille={50} sousTitre="Coaching sportif" />
+        </View>
       </View>
+      <Texte doux style={{ textAlign: 'center', marginBottom: espace.l }}>Coaching personnalisé · Bordeaux</Texte>
 
       <Carte>
         <Texte gras style={{ marginBottom: espace.s }}>Se connecter</Texte>
@@ -77,8 +81,16 @@ export default function Connexion() {
 }
 
 const styles = StyleSheet.create({
-  entete: { alignItems: 'center', marginVertical: espace.xxl },
-  logo: { fontSize: 44, fontWeight: '900', color: couleurs.primaire, letterSpacing: 4 },
+  // Fresque en bandeau (bords arrondis), logo posé dessus dans une « bulle » crème.
+  entete: { borderRadius: arrondi.l, overflow: 'hidden', marginBottom: espace.m, justifyContent: 'center', alignItems: 'center' },
+  bulle: {
+    position: 'absolute',
+    backgroundColor: couleurs.carte + 'EE',
+    borderRadius: arrondi.l,
+    paddingHorizontal: espace.xl,
+    paddingTop: espace.m,
+    paddingBottom: espace.m,
+  },
   champ: {
     borderWidth: 1,
     borderColor: couleurs.bordure,

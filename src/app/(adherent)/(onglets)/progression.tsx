@@ -1,3 +1,4 @@
+import { MontreEtRecords } from '@/components/montre-records';
 import { Ecran } from '@/components/ui';
 import { Suivi, useSuivi } from '@/components/suivi';
 import { dateCourte } from '@/lib/format';
@@ -16,6 +17,7 @@ export default function Progression() {
       erreur={erreur}
       recharger={recharger}>
       {d ? <Suivi donnees={d} /> : null}
+      {adherentId ? <MontreEtRecords adherentId={adherentId} /> : null}
     </Ecran>
   );
 }

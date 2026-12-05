@@ -322,3 +322,109 @@ update public.adherents set statut_membre = 'fondateur'
  where profile_id = (select id from public.profiles where prenom = 'Sophie' and role = 'adherent' limit 1);
 update public.adherents set statut_membre = 'premium'
  where profile_id = (select id from public.profiles where prenom = 'Yanis' and role = 'adherent' limit 1);
+
+
+-- ---------------------------------------------------------------------
+-- Cahier des charges POC : bibliothèque, programmes, historique, montre (données fictives)
+-- ---------------------------------------------------------------------
+do $$
+declare
+  v_full uuid; v_haut uuid; v_gainage uuid; a record; v_prog uuid; s int; e uuid; k int;
+begin
+  delete from public.programme_seances; delete from public.series_realisees; delete from public.entrainements;
+  delete from public.seance_exercices; delete from public.seances_types; delete from public.exercices;
+  delete from public.habitudes; delete from public.bilans_hebdo;
+  delete from public.device_data where source = 'simulation';
+
+  insert into public.exercices (nom, consigne, groupe_musculaire, materiel) values
+   ('Squat goblet', 'Dos droit, talons au sol, descendre sous la parallèle.', 'Jambes', 'Kettlebell'),
+   ('Fentes marchées', 'Genou arrière qui frôle le sol, buste droit.', 'Jambes', 'Haltères'),
+   ('Soulevé de terre roumain', 'Hanches vers l''arrière, dos neutre, barre près des jambes.', 'Ischios', 'Barre'),
+   ('Hip thrust', 'Pousser par les talons, serrer les fessiers en haut.', 'Fessiers', 'Barre'),
+   ('Développé couché haltères', 'Omoplates serrées, descendre lentement.', 'Pectoraux', 'Haltères'),
+   ('Tirage horizontal', 'Tirer les coudes vers les hanches.', 'Dos', 'Poulie'),
+   ('Développé militaire', 'Gainage serré, ne pas cambrer.', 'Épaules', 'Haltères'),
+   ('Pompes', 'Corps aligné, poitrine au sol.', 'Pectoraux', 'Poids du corps'),
+   ('Rowing TRX', 'Corps gainé, tirer la poitrine vers les poignées.', 'Dos', 'TRX'),
+   ('Gainage ventral', 'Bassin aligné, respirer.', 'Abdominaux', 'Poids du corps'),
+   ('Gainage latéral', 'Hanche haute, épaule au-dessus du coude.', 'Abdominaux', 'Poids du corps'),
+   ('Mountain climbers', 'Genoux vers la poitrine, rythme régulier.', 'Cardio', 'Poids du corps'),
+   ('Rameur', 'Jambes, dos, bras ; puis l''inverse au retour.', 'Cardio', 'Rameur'),
+   ('Burpees', 'Poitrine au sol, saut bras tendus.', 'Cardio', 'Poids du corps');
+
+  insert into public.seances_types (nom, description, duree_min) values
+   ('Zapata Full body', 'Séance complète, tout le corps.', 50) returning id into v_full;
+  insert into public.seances_types (nom, description, duree_min) values
+   ('Zapata Haut du corps', 'Poussée et tirage.', 45) returning id into v_haut;
+  insert into public.seances_types (nom, description, duree_min) values
+   ('Zapata Gainage et cardio', 'Ceinture abdominale et souffle.', 35) returning id into v_gainage;
+
+  insert into public.seance_exercices (seance_type_id, ordre, exercice_id, series, repetitions, charge_kg, repos_s)
+  select v_full, o, (select id from public.exercices where nom = n), se, r, c::numeric, rp from (values
+    (1, 'Squat goblet', 4, '10', 16, 90), (2, 'Soulevé de terre roumain', 3, '10', 30, 90),
+    (3, 'Développé couché haltères', 3, '10', 12, 75), (4, 'Tirage horizontal', 3, '12', 35, 75),
+    (5, 'Gainage ventral', 3, '40 s', null, 45)) x(o, n, se, r, c, rp);
+  insert into public.seance_exercices (seance_type_id, ordre, exercice_id, series, repetitions, charge_kg, repos_s)
+  select v_haut, o, (select id from public.exercices where nom = n), se, r, c::numeric, rp from (values
+    (1, 'Développé couché haltères', 4, '8-10', 14, 90), (2, 'Rowing TRX', 4, '12', null, 60),
+    (3, 'Développé militaire', 3, '10', 8, 75), (4, 'Pompes', 3, 'max', null, 60)) x(o, n, se, r, c, rp);
+  insert into public.seance_exercices (seance_type_id, ordre, exercice_id, series, repetitions, charge_kg, repos_s)
+  select v_gainage, o, (select id from public.exercices where nom = n), se, r, c::numeric, rp from (values
+    (1, 'Rameur', 3, '500 m', null, 60), (2, 'Mountain climbers', 3, '30 s', null, 30),
+    (3, 'Gainage latéral', 3, '30 s', null, 30), (4, 'Burpees', 3, '10', null, 45)) x(o, n, se, r, c, rp);
+
+  for a in select id from public.adherents loop
+    -- Programme de 4 semaines commencé ce lundi : lundi full body, mercredi haut du corps, samedi gainage.
+    insert into public.programs (adherent_id, nom, debut, fin, actif)
+    values (a.id, 'Programme Zapata · 4 semaines', date_trunc('week', current_date)::date,
+            date_trunc('week', current_date)::date + 27, true) returning id into v_prog;
+    for s in 1..4 loop
+      insert into public.programme_seances (program_id, semaine, jour, seance_type_id) values
+        (v_prog, s, 1, v_full), (v_prog, s, 3, v_haut), (v_prog, s, 6, v_gainage);
+    end loop;
+    -- Données de montre simulées sur 30 jours.
+    insert into public.device_data (adherent_id, source, type, date, valeur)
+    select a.id, 'simulation', t, d::date,
+           case t when 'pas' then round(5000 + random() * 7000) when 'sommeil_h' then round((6 + random() * 2.3)::numeric, 1)
+                  else round(55 + random() * 10) end
+      from generate_series(current_date - 29, current_date, interval '1 day') d, unnest(array['pas','sommeil_h','fc_repos']) t
+    on conflict do nothing;
+  end loop;
+
+  -- Historique de Sophie : deux full body passés (le squat progresse) pour montrer courbes et records.
+  for a in select ad.id from public.adherents ad join public.profiles p on p.id = ad.profile_id where p.prenom = 'Sophie' loop
+    for k in 1..2 loop
+      insert into public.entrainements (adherent_id, seance_type_id, debut, fin, ressenti, statut)
+      values (a.id, v_full, now() - (21 - k * 7) * interval '1 day' - interval '2 hours', now() - (21 - k * 7) * interval '1 day' - interval '1 hour', 3 + k - 1, 'termine')
+      returning id into e;
+      insert into public.series_realisees (entrainement_id, adherent_id, exercice_id, numero, charge_kg, repetitions)
+      select e, a.id, (select id from public.exercices where nom = 'Squat goblet'), n, 12 + k * 2, 10 from generate_series(1, 4) n;
+      insert into public.series_realisees (entrainement_id, adherent_id, exercice_id, numero, charge_kg, repetitions)
+      select e, a.id, (select id from public.exercices where nom = 'Développé couché haltères'), n, 8 + k, 10 from generate_series(1, 3) n;
+    end loop;
+    insert into public.messages (adherent_id, auteur_id, texte, created_at)
+    select a.id, p.id, 'Bravo pour cette semaine Sophie ! Samedi, on garde le gainage, et pense à boire 1,5 L par jour.', now() - interval '3 hours'
+      from public.profiles p where p.prenom = 'Christophe' and p.role in ('coach','admin') limit 1;
+  end loop;
+end $$;
+
+-- Anciens programmes du lot 1 (sans séances) : désactivés ; activité récente pour la démo du tableau « à traiter ».
+update public.programs set actif = false where nom is null;
+do $$
+declare a record; i int := 0; ps record;
+begin
+  for a in select ad.id, p.prenom from public.adherents ad join public.profiles p on p.id = ad.profile_id where p.prenom not in ('Antoine', 'Sophie') order by p.prenom loop
+    i := i + 1;
+    for ps in select s.id, s.jour, s.seance_type_id, pr.debut from public.programme_seances s join public.programs pr on pr.id = s.program_id
+               where pr.adherent_id = a.id and pr.actif and pr.nom is not null and s.semaine = 1 and s.jour < extract(isodow from current_date)
+                 and (s.jour = 1 and i % 3 <> 0 or s.jour = 3 and i % 2 = 0) loop
+      insert into public.entrainements (adherent_id, seance_type_id, programme_seance_id, debut, fin, ressenti, statut)
+      values (a.id, ps.seance_type_id, ps.id, ps.debut + (ps.jour - 1) + time '18:00', ps.debut + (ps.jour - 1) + time '18:50', 3 + i % 3, 'termine');
+      insert into public.sessions (adherent_id, date, duree_min, ressenti) values (a.id, ps.debut + (ps.jour - 1) + time '18:00', 50, (3 + i % 3) || '/5');
+    end loop;
+    if i % 2 = 1 then
+      insert into public.bilans_hebdo (adherent_id, semaine, poids, energie, sommeil, difficultes)
+      values (a.id, date_trunc('week', current_date)::date - 7, null, 3 + i % 3, 3, null) on conflict do nothing;
+    end if;
+  end loop;
+end $$;

@@ -4,6 +4,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { Anneau } from '@/components/anneau';
+import { MaJournee } from '@/components/ma-journee';
 import { Bouton, Carte, Ecran, Pastille, SousTitre, Texte } from '@/components/ui';
 import { useChargement, verifier } from '@/lib/donnees';
 import { dateCourte, dateLongue, heure, joursEntre, nombre } from '@/lib/format';
@@ -11,6 +12,7 @@ import { chargerResumeAdherent } from '@/lib/requetes';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { dateFinCarnet } from '@/metier/carnet';
+import { chargerSemaine } from '@/metier/programme';
 import { promoVisible, type Promo } from '@/metier/promos';
 import { arrondi, couleurs, espace, polices } from '@/theme';
 
@@ -53,7 +55,7 @@ export default function Accueil() {
   const { adherentId, profil, deconnexion } = useSession();
   const { donnees: d, erreur, chargement, recharger } = useChargement(async () => {
     const depuis = new Date(Date.now() - 60 * 7 * 86400000).toISOString();
-    const [resume, seances, forme, mot, mesures] = await Promise.all([
+    const [resume, seances, forme, mot, mesures, programme] = await Promise.all([
       chargerResumeAdherent(adherentId!),
       supabase.from('sessions').select('date').eq('adherent_id', adherentId!).gte('date', depuis).then(verifier),
       supabase.from('readiness_checks').select('date, score').eq('adherent_id', adherentId!).order('date', { ascending: false }).limit(1).then(verifier),
@@ -61,9 +63,10 @@ export default function Accueil() {
         .not('note_coach', 'is', null).order('date', { ascending: false }).limit(1).then(verifier),
       supabase.from('measurements').select('type, valeur, assessment:assessments(date)').eq('adherent_id', adherentId!)
         .in('type', ['masse_grasse', 'poids', 'masse_musculaire']).then(verifier),
+      chargerSemaine(adherentId!),
     ]);
     return { ...resume, seances: (seances as any[]).map((s) => s.date as string), forme: (forme as any[])[0] ?? null,
-             mot: (mot as any[])[0] ?? null, mesures: mesures as any[] };
+             mot: (mot as any[])[0] ?? null, mesures: mesures as any[], programme };
   }, [adherentId]);
 
   if (!adherentId) {
@@ -90,10 +93,13 @@ export default function Accueil() {
   const fin = d ? dateFinCarnet(d.solde, Number(d.adherent.frequence_cible)) : null;
 
   // Semaine en cours : séances faites + réservées, rapportées à l'objectif hebdomadaire.
-  const cible = Math.max(1, Math.round(Number(d?.adherent.frequence_cible ?? 2)));
+  // Avec un programme Zapata : séances du programme faites sur prévues ; sinon fréquence cible du coach.
+  const prog = d?.programme;
+  const cible = prog ? prog.seances.length : Math.max(1, Math.round(Number(d?.adherent.frequence_cible ?? 2)));
   const debutSemaine = lundi(maintenant), finSemaine = new Date(debutSemaine.getTime() + 7 * 86400000);
-  const faites = d ? d.seances.filter((s) => new Date(s) >= debutSemaine).length : 0;
-  const prevues = d ? d.reservations.filter((r: any) => new Date(r.slot.debut) < finSemaine).length : 0;
+  const faites = prog ? prog.seances.filter((x) => x.fait?.statut === 'termine').length
+    : d ? d.seances.filter((s) => new Date(s) >= debutSemaine).length : 0;
+  const prevues = prog ? 0 : d ? d.reservations.filter((r: any) => new Date(r.slot.debut) < finSemaine).length : 0;
   const nSerie = d ? serie(d.seances, cible) : 0;
   const carnet = d?.achats.filter((a) => a.seances_restantes > 0)[0] ?? d?.achats[d.achats.length - 1];
   const formeRecente = d?.forme && joursEntre(new Date(d.forme.date), maintenant) <= 1 ? d.forme : null;
@@ -114,6 +120,8 @@ export default function Accueil() {
     <Ecran titre={`Bonjour ${profil?.prenom ?? ''}`} chargement={chargement && !d} erreur={erreur} recharger={recharger}>
       {d ? (
         <>
+          <MaJournee adherentId={adherentId} />
+
           {/* Héros : la semaine en un coup d'œil */}
           <View style={{ borderRadius: arrondi.l, overflow: 'hidden', padding: espace.xl, marginBottom: espace.m, borderWidth: 1, borderColor: couleurs.bordure }}>
             <Degrade id="heros" de="#2C1C12" a="#140D09" />
@@ -124,9 +132,9 @@ export default function Accueil() {
               <View style={{ flex: 1, gap: espace.m }}>
                 <View>
                   <Texte gras style={{ fontSize: 17 }}>
-                    {faites + prevues >= cible ? 'Objectif de la semaine en poche' : `Encore ${cible - faites - prevues} à caler`}
+                    {faites + prevues >= cible ? 'Objectif de la semaine en poche' : prog ? `Encore ${cible - faites} séance${cible - faites > 1 ? 's' : ''} au programme` : `Encore ${cible - faites - prevues} à caler`}
                   </Texte>
-                  <Texte doux petit>{faites} faite{faites > 1 ? 's' : ''} · {prevues} réservée{prevues > 1 ? 's' : ''}</Texte>
+                  <Texte doux petit>{prog ? `Programme Zapata · semaine ${prog.semaine}` : `${faites} faite${faites > 1 ? 's' : ''} · ${prevues} réservée${prevues > 1 ? 's' : ''}`}</Texte>
                 </View>
                 {nSerie > 0 ? (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: couleurs.primaireClair, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 }}>

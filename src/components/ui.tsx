@@ -73,15 +73,18 @@ export function Texte({
   gras,
   petit,
   style,
+  numberOfLines,
 }: {
   children: ReactNode;
   doux?: boolean;
   gras?: boolean;
   petit?: boolean;
   style?: StyleProp<TextStyle>;
+  numberOfLines?: number;
 }) {
   return (
     <Text
+      numberOfLines={numberOfLines}
       style={[
         styles.texte,
         doux && { color: couleurs.texteDoux },

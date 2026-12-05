@@ -2,6 +2,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 
 import { AccesQr } from '@/components/acces-qr';
+import { MontreEtRecords } from '@/components/montre-records';
+import { ProgrammeAdherent } from '@/components/programme-adherent';
 import { StatutMembre } from '@/components/statut-membre';
 import { Suivi, useSuivi } from '@/components/suivi';
 import { Bouton, Carte, Chiffre, Ecran, Ligne, Pastille, SousTitre, Texte } from '@/components/ui';
@@ -84,6 +86,10 @@ export default function FicheAdherent() {
 
           <StatutMembre adherentId={id} statut={d.a.statut_membre ?? 'membre'} />
 
+          <Bouton titre={`Écrire à ${p.prenom}`} onPress={() => router.push({ pathname: '/coach/messages/[id]', params: { id } })} style={{ marginBottom: espace.m }} />
+
+          <ProgrammeAdherent adherentId={id} />
+
           <AccesQr adherentId={id} prenom={p.prenom} />
 
           <View style={{ flexDirection: 'row', gap: espace.m }}>
@@ -148,13 +154,12 @@ export default function FicheAdherent() {
           <SousTitre>Dernières séances</SousTitre>
           {d.seances.map((s) => (
             <Carte key={s.id} style={{ paddingVertical: espace.m }}>
-              <Ligne libelle={`${dateCourte(s.date)} · ${s.activity?.nom ?? ''}`} valeur={`${s.intensite}/10`} />
+              <Ligne libelle={`${dateCourte(s.date)} · ${s.activity?.nom ?? ''}`} valeur={s.intensite ? `${s.intensite}/10` : s.ressenti ?? ''} />
               {s.ressenti ? <Texte doux petit>« {s.ressenti} »{s.note_coach ? ` · ${s.note_coach}` : ''}</Texte> : null}
             </Carte>
           ))}
-          <Texte doux petit style={{ marginTop: espace.m }}>
-            Journal de séance et réglage de la fréquence : lot 3.
-          </Texte>
+
+          <MontreEtRecords adherentId={id} />
         </>
       ) : null}
     </Ecran>

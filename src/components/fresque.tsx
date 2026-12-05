@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Defs, G, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
@@ -37,6 +38,9 @@ function Cible({ x, y, r }: { x: number; y: number; r: number }) {
 
 /** Bandeau « fresque » pleine largeur (écran de connexion, en-têtes). */
 export function Fresque({ hauteur = 220, style }: { hauteur?: number; style?: StyleProp<ViewStyle> }) {
+  // Identifiants de dégradés propres à chaque dessin : plusieurs écrans restent dans la page web,
+  // et un identifiant en double ferait pointer vers le dégradé d'un écran caché (boules invisibles).
+  const u = useId().replace(/:/g, '');
   return (
     <View style={[{ height: hauteur, overflow: 'hidden' }, style]}>
       <Svg width="100%" height="100%" viewBox="0 0 400 220" preserveAspectRatio="xMidYMid slice">
@@ -55,12 +59,12 @@ export function Fresque({ hauteur = 220, style }: { hauteur?: number; style?: St
         <Path d="M150 215 C190 160 230 130 300 100 C330 88 355 70 385 30" stroke={couleurs.texte} strokeWidth="3" fill="none" strokeLinecap="round" />
         <Path d="M250 190 C275 170 300 165 340 170" stroke={couleurs.texte} strokeWidth="2" fill="none" strokeLinecap="round" />
         {/* boules */}
-        <Boule id="b1" x={70} y={60} r={42} clair={couleurs.marronClair} fonce={couleurs.marron} />
+        <Boule id={`b1${u}`} x={70} y={60} r={42} clair={couleurs.marronClair} fonce={couleurs.marron} />
         {/* coulures sous la grosse boule */}
         <Path d="M60 100 l0 22 M80 98 l0 14" stroke={couleurs.marron} strokeWidth="3" strokeLinecap="round" />
-        <Boule id="b2" x={355} y={160} r={22} clair={couleurs.marronClair} fonce={couleurs.marron} />
-        <Boule id="b3" x={185} y={60} r={13} clair={couleurs.jaune} fonce={couleurs.primaireFonce} />
-        <Boule id="b4" x={265} y={175} r={8} clair={couleurs.marronClair} fonce={couleurs.marron} />
+        <Boule id={`b2${u}`} x={355} y={160} r={22} clair={couleurs.marronClair} fonce={couleurs.marron} />
+        <Boule id={`b3${u}`} x={185} y={60} r={13} clair={couleurs.jaune} fonce={couleurs.primaireFonce} />
+        <Boule id={`b4${u}`} x={265} y={175} r={8} clair={couleurs.marronClair} fonce={couleurs.marron} />
         {/* cibles */}
         <Cible x={300} y={115} r={13} />
         <Cible x={130} y={190} r={9} />
@@ -79,11 +83,12 @@ export function Fresque({ hauteur = 220, style }: { hauteur?: number; style?: St
 
 /** Petit motif (boule, pastille, cible) placé en haut à droite des titres d'écran. */
 export function Motif({ taille = 56 }: { taille?: number }) {
+  const u = useId().replace(/:/g, '');
   return (
     <Svg width={taille * 1.6} height={taille} viewBox="0 0 90 56">
       <Path d="M4 40 C25 30 45 26 70 30" stroke={couleurs.primaire} strokeWidth="4" fill="none" strokeLinecap="round" opacity={0.85} />
-      <Boule id="m1" x={62} y={24} r={18} clair={couleurs.marronClair} fonce={couleurs.marron} />
-      <Boule id="m2" x={30} y={16} r={7} clair={couleurs.jaune} fonce={couleurs.primaireFonce} />
+      <Boule id={`m1${u}`} x={62} y={24} r={18} clair={couleurs.marronClair} fonce={couleurs.marron} />
+      <Boule id={`m2${u}`} x={30} y={16} r={7} clair={couleurs.jaune} fonce={couleurs.primaireFonce} />
       <Cible x={20} y={44} r={7} />
       <Circle cx="84" cy="48" r="3" fill={couleurs.texte} />
     </Svg>

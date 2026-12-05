@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 
 import { AccesQr } from '@/components/acces-qr';
+import { StatutMembre } from '@/components/statut-membre';
 import { Suivi, useSuivi } from '@/components/suivi';
 import { Bouton, Carte, Chiffre, Ecran, Ligne, Pastille, SousTitre, Texte } from '@/components/ui';
 import { lireReglages, useChargement, verifier } from '@/lib/donnees';
@@ -80,6 +81,8 @@ export default function FicheAdherent() {
               }
             />
           </Carte>
+
+          <StatutMembre adherentId={id} statut={d.a.statut_membre ?? 'membre'} />
 
           <AccesQr adherentId={id} prenom={p.prenom} />
 

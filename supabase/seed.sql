@@ -9,6 +9,7 @@
 delete from auth.users where email like '%.demo@example.com';
 truncate public.reglages, public.methode_etapes, public.activities, public.packages, public.products,
          public.promotions, public.contents, public.inbody_column_map, public.program_templates,
+         public.avantages, public.invites, public.avantages_utilises,  -- statuts_membre gardé (référencé par adherents)
          public.slots cascade;
 
 select setseed(0.42);
@@ -292,3 +293,32 @@ begin
   from public.adherents a
   join lateral (select id from public.slots order by debut offset (abs(hashtext(a.id::text)) % 20) limit 1) s on true;
 end $$;
+
+
+-- ---------------------------------------------------------------------
+-- Lot 3 : règles de réservation, statuts de membre et avantages
+-- ---------------------------------------------------------------------
+insert into public.reglages (cle, valeur, libelle, hypothese) values
+ ('delai_annulation_h',    '24', 'Annulation gratuite jusqu''à ce nombre d''heures avant la séance (après : séance due)', true),
+ ('reservation_ouverte_j', '14', 'Réservations ouvertes ce nombre de jours avant la séance', true),
+ ('absence_decomptee',     '1',  'Absence sans annulation décomptée du carnet (1 = oui, 0 = non)', true);
+
+insert into public.statuts_membre (code, libelle, description, couleur, ordre, avance_reservation_j, remise_boutique_pct) values
+ ('fondateur', 'Membre fondateur', 'A soutenu la création de la salle', '#F6B84B', 1, 14, 15),
+ ('premium',   'Premium',          'Formule premium',                    '#D8741F', 2, 7,  10),
+ ('membre',    'Membre',           null,                                 '#8E8983', 3, 0,  0)
+on conflict (code) do update set libelle = excluded.libelle, description = excluded.description, couleur = excluded.couleur,
+  ordre = excluded.ordre, avance_reservation_j = excluded.avance_reservation_j, remise_boutique_pct = excluded.remise_boutique_pct;
+
+-- [HYPOTHÈSE] avantages d'exemple, à fixer par les coachs.
+insert into public.avantages (statut_code, type, activity_id, quantite, periode, libelle)
+select 'fondateur', 'seance_offerte', id, 2, 'mois', 'Cryothérapie offerte' from public.activities where nom like 'Cryoth%'
+union all select 'fondateur', 'invite', null, 1, 'mois', 'Invité de votre choix'
+union all select 'premium', 'seance_offerte', id, 1, 'mois', 'Cryothérapie offerte' from public.activities where nom like 'Cryoth%'
+union all select 'premium', 'invite', null, 1, 'trimestre', 'Invité de votre choix';
+
+-- Sophie : fondatrice ; Yanis : premium (pour la démonstration).
+update public.adherents set statut_membre = 'fondateur'
+ where profile_id = (select id from public.profiles where prenom = 'Sophie' and role = 'adherent' limit 1);
+update public.adherents set statut_membre = 'premium'
+ where profile_id = (select id from public.profiles where prenom = 'Yanis' and role = 'adherent' limit 1);

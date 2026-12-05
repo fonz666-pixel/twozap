@@ -16,7 +16,7 @@ export async function chargerResumeAdherent(adherentId: string) {
     supabase.from('package_purchases').select('seances_restantes, achete_le, seances_total, package:packages(nom)').eq('adherent_id', adherentId).order('achete_le').then(verifier),
     supabase
       .from('bookings')
-      .select('id, statut, slot:slots!inner(debut, fin, activity:activities(nom))')
+      .select('id, statut, avantage_id, slot:slots!inner(debut, fin, activity:activities(nom))')
       .eq('adherent_id', adherentId)
       .eq('statut', 'reservee')
       .gte('slot.debut', maintenant)

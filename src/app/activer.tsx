@@ -19,11 +19,14 @@ export default function Activer() {
   useEffect(() => {
     (async () => {
       if (!t) return setErreur('Lien incomplet.');
-      // Si un autre compte était ouvert sur cet appareil, on le ferme d'abord.
-      await supabase.auth.signOut({ scope: 'local' });
+      // Le jeton remplace la session ouverte seulement s'il est valable : rescanner un QR déjà utilisé
+      // ne doit jamais déconnecter l'adhérent (avant : déconnexion d'abord, puis refus du jeton).
       const { error } = await supabase.auth.verifyOtp({ token_hash: t, type: 'email' });
-      if (error) return setErreur('Ce QR code a expiré ou a déjà servi. Demandez-en un nouveau à votre coach.');
-      router.replace('/');
+      if (!error) return router.replace('/');
+      const { data } = await supabase.auth.getSession();
+      if (data.session) return router.replace('/');   // déjà connecté : on ouvre simplement l'appli
+      setErreur('Ce QR code a déjà servi ou a expiré (il est valable une fois, pendant 1 h). '
+        + 'Demandez-en un nouveau à votre coach, ou connectez-vous avec votre e-mail.');
     })();
   }, [t]);
 

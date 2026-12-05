@@ -9,16 +9,16 @@ export const SUPABASE_URL =
 export const SUPABASE_KEY =
   process.env.EXPO_PUBLIC_SUPABASE_KEY ?? 'sb_publishable_FBFbrLuc3vk5sCO4KAW-1g_c5SUn6Vi';
 
-/** Comptes de démonstration (données 100 % fictives). À retirer avant toute donnée réelle. */
+/**
+ * Comptes de démonstration : boutons de connexion rapide des coachs seulement.
+ * Les adhérents fictifs (Sophie, Yanis, Antoine) restent dans la base comme exemples, sans bouton.
+ */
 export const DEMO = {
   actif: true,
   motDePasse: 'Twozap-demo-2026',
   comptes: [
     { email: 'patrice.demo@example.com', libelle: 'Coach Patrice' },
     { email: 'christophe.demo@example.com', libelle: 'Coach Christophe' },
-    { email: 'sophie.demo@example.com', libelle: 'Sophie (bien-être)' },
-    { email: 'yanis.demo@example.com', libelle: 'Yanis (performance)' },
-    { email: 'antoine.demo@example.com', libelle: 'Antoine (carnet presque vide)' },
   ],
 };
 

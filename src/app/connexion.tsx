@@ -64,7 +64,7 @@ export default function Connexion() {
         <Carte accent={couleurs.primaire}>
           <Texte gras>Démonstration</Texte>
           <Texte doux petit style={{ marginBottom: espace.m }}>
-            Données entièrement fictives. Choisissez un compte :
+            Accès coach pour la démonstration :
           </Texte>
           {DEMO.comptes.map((c) => (
             <Bouton

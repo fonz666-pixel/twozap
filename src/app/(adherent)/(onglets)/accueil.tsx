@@ -260,7 +260,8 @@ export default function Accueil() {
             </>
           ) : null}
 
-          <Pressable onPress={deconnexion} style={{ alignSelf: 'center', marginTop: espace.xl, padding: espace.s }}>
+          <Bouton titre="Visite guidée de l'appli" variante="contour" onPress={() => router.push('/visite')} style={{ marginTop: espace.xl }} />
+          <Pressable onPress={deconnexion} style={{ alignSelf: 'center', marginTop: espace.m, padding: espace.s }}>
             <Texte doux petit>Se déconnecter</Texte>
           </Pressable>
         </>

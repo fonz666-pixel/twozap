@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 
 import { supabase } from '@/lib/supabase';
 
 /**
  * Petit utilitaire de chargement : exécute une fonction asynchrone,
  * expose les données, l'erreur et une fonction pour recharger.
+ * Les données sont relues à chaque retour sur l'écran (après une saisie, un import…).
  */
 export function useChargement<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [donnees, setDonnees] = useState<T | null>(null);
@@ -24,9 +26,11 @@ export function useChargement<T>(fn: () => Promise<T>, deps: unknown[]) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 
-  useEffect(() => {
-    charger();
-  }, [charger]);
+  useFocusEffect(
+    useCallback(() => {
+      charger();
+    }, [charger]),
+  );
 
   return { donnees, erreur, chargement, recharger: charger };
 }

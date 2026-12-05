@@ -1,3 +1,6 @@
+/** La salle est à Bordeaux : dates et heures toujours affichées à l'heure de Paris, quel que soit l'appareil. */
+const FUSEAU = 'Europe/Paris';
+
 /** Mise en forme française des montants, dates et nombres. */
 
 export const euros = (cents: number) =>
@@ -8,13 +11,13 @@ export const euros = (cents: number) =>
   });
 
 export const dateCourte = (d: string | Date) =>
-  new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  new Date(d).toLocaleDateString('fr-FR', { timeZone: FUSEAU, day: 'numeric', month: 'short' });
 
 export const dateLongue = (d: string | Date) =>
-  new Date(d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  new Date(d).toLocaleDateString('fr-FR', { timeZone: FUSEAU, weekday: 'long', day: 'numeric', month: 'long' });
 
 export const heure = (d: string | Date) =>
-  new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', ' h ');
+  new Date(d).toLocaleTimeString('fr-FR', { timeZone: FUSEAU, hour: '2-digit', minute: '2-digit' }).replace(':', ' h ');
 
 export const nombre = (n: number, dec = 1) =>
   n.toLocaleString('fr-FR', { maximumFractionDigits: dec });

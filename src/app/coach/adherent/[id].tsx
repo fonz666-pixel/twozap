@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 
+import { Suivi, useSuivi } from '@/components/suivi';
 import { Bouton, Carte, Chiffre, Ecran, Ligne, Pastille, SousTitre, Texte } from '@/components/ui';
 import { lireReglages, useChargement, verifier } from '@/lib/donnees';
 import { dateCourte, dateLongue, LIBELLES_MESURE, nombre } from '@/lib/format';
@@ -11,7 +12,7 @@ import { couleurs, espace } from '@/theme';
 
 const MESURES_FICHE = ['poids', 'masse_grasse_pct', 'masse_musculaire', 'graisse_viscerale'];
 
-/** Fiche adhérent (lot 1 : consultation). Saisie de bilan, courbes et import InBody : lot 2. */
+/** Fiche adhérent : informations, carnet, forme, bilans (saisie, courbes, comparaison), zones FC, séances. */
 export default function FicheAdherent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { donnees: d, erreur, chargement, recharger } = useChargement(async () => {
@@ -43,6 +44,7 @@ export default function FicheAdherent() {
       zones: (zones as any[])[0] ?? null,
     };
   }, [id]);
+  const suivi = useSuivi(id);
 
   const p = d?.a.profile;
   const age = p?.date_naissance ? Math.floor((Date.now() - new Date(p.date_naissance).getTime()) / 31557600000) : null;
@@ -81,7 +83,7 @@ export default function FicheAdherent() {
           <View style={{ flexDirection: 'row', gap: espace.m }}>
             <Carte style={{ flex: 1 }}>
               <Chiffre valeur={d.solde} legende="séances restantes" couleur={d.solde <= 2 ? couleurs.rouge : undefined} />
-              {fin ? <Texte doux petit>vide vers le {dateCourte(fin)}</Texte> : null}
+              {d.solde > 0 && fin ? <Texte doux petit>vide vers le {dateCourte(fin)}</Texte> : null}
             </Carte>
             <Carte style={{ flex: 1 }}>
               {d.forme ? (
@@ -104,7 +106,12 @@ export default function FicheAdherent() {
           ) : null}
           <Texte doux petit style={{ marginBottom: espace.s }}>{MENTION_FORME}</Texte>
 
-          <SousTitre>Bilans ({d.bilans.length})</SousTitre>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <SousTitre>Bilans ({d.bilans.length})</SousTitre>
+            <Bouton titre="+ Nouveau bilan" onPress={() => router.push({ pathname: '/coach/bilan/[id]', params: { id } })} style={{ paddingVertical: espace.s }} />
+          </View>
+          {suivi.donnees && suivi.donnees.bilans.length ? <Suivi donnees={suivi.donnees} /> : null}
+          <SousTitre>Historique</SousTitre>
           {d.bilans.slice().reverse().map((b) => (
             <Carte key={b.id} style={{ paddingVertical: espace.m }}>
               <Texte gras>
@@ -140,7 +147,7 @@ export default function FicheAdherent() {
             </Carte>
           ))}
           <Texte doux petit style={{ marginTop: espace.m }}>
-            Saisie de bilan, courbes et import InBody : lot 2. Journal de séance et réglage de la fréquence : lot 3.
+            Journal de séance et réglage de la fréquence : lot 3.
           </Texte>
         </>
       ) : null}

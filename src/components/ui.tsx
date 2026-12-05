@@ -6,6 +6,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
   type StyleProp,
   type TextStyle,
@@ -182,5 +183,89 @@ const styles = StyleSheet.create({
   pastille: { borderWidth: 1, borderRadius: 999, paddingHorizontal: espace.s, paddingVertical: 2, alignSelf: 'flex-start' },
   pastilleTexte: { fontSize: texte.petit, fontWeight: '700' },
   ligne: { flexDirection: 'row', alignItems: 'center', paddingVertical: espace.xs, gap: espace.s },
+  champ: {
+    borderWidth: 1,
+    borderColor: couleurs.bordure,
+    borderRadius: arrondi.s,
+    padding: espace.m,
+    fontSize: texte.normal,
+    backgroundColor: couleurs.fond,
+    color: couleurs.texte,
+  },
   chiffre: { fontSize: texte.enorme, fontWeight: '800', color: couleurs.marron },
 });
+
+/** Champ de saisie avec libellé. */
+export function Champ({
+  libelle,
+  valeur,
+  onChange,
+  clavier,
+  placeholder,
+  unite,
+  style,
+}: {
+  libelle: string;
+  valeur: string;
+  onChange: (v: string) => void;
+  clavier?: 'default' | 'numeric' | 'email-address' | 'phone-pad' | 'decimal-pad';
+  placeholder?: string;
+  unite?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <View style={[{ marginBottom: espace.m }, style]}>
+      <Texte petit doux style={{ marginBottom: 4 }}>{libelle}{unite ? ` (${unite})` : ''}</Texte>
+      <TextInput
+        value={valeur}
+        onChangeText={onChange}
+        keyboardType={clavier ?? 'default'}
+        placeholder={placeholder}
+        autoCapitalize={clavier === 'email-address' ? 'none' : 'sentences'}
+        style={styles.champ}
+      />
+    </View>
+  );
+}
+
+/** Choix exclusif sous forme de boutons. */
+export function Choix<T extends string>({
+  libelle,
+  options,
+  valeur,
+  onChange,
+}: {
+  libelle: string;
+  options: [T, string][];
+  valeur: T;
+  onChange: (v: T) => void;
+}) {
+  return (
+    <View style={{ marginBottom: espace.m }}>
+      <Texte petit doux style={{ marginBottom: 4 }}>{libelle}</Texte>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: espace.s }}>
+        {options.map(([v, l]) => (
+          <Pressable
+            key={v}
+            onPress={() => onChange(v)}
+            style={{
+              paddingHorizontal: espace.m,
+              paddingVertical: espace.s,
+              borderRadius: arrondi.s,
+              borderWidth: 1.5,
+              borderColor: v === valeur ? couleurs.marron : couleurs.bordure,
+              backgroundColor: v === valeur ? couleurs.primaireClair : couleurs.carte,
+            }}>
+            <Text style={{ color: couleurs.texte, fontWeight: v === valeur ? '700' : '400' }}>{l}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/** Convertit une saisie française (« 72,5 ») en nombre, ou null. */
+export const lireNombre = (s: string): number | null => {
+  const v = Number(s.replace(',', '.').replace(/\s/g, ''));
+  return s.trim() === '' || Number.isNaN(v) ? null : v;
+};

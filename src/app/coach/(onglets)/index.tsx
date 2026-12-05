@@ -72,6 +72,10 @@ export default function Adherents() {
       erreur={erreur}
       recharger={recharger}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: espace.s, marginBottom: espace.l }}>
+        <Bouton titre="+ Nouvel adhérent" onPress={() => router.push('/coach/nouvel-adherent')} style={{ flexGrow: 1 }} />
+        <Bouton titre="Importer InBody" variante="contour" onPress={() => router.push('/coach/import-inbody')} style={{ flexGrow: 1 }} />
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: espace.s, marginBottom: espace.l }}>
         {FILTRES.map(([f, libelle]) => (
           <Pressable
             key={f}

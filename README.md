@@ -25,7 +25,8 @@ supabase/
   migrations/             schéma (toutes les tables du POC) et sécurité
   seed.sql                données de démo (efface tout et recrée)
 exemples/
-  inbody_lb120_exemple.csv  export Lookin'Body 120 fictif (pour le lot 2)
+  inbody_lb120_exemple.csv  export Lookin'Body 120 fictif (aussi proposé dans l'écran d'import)
+docs/charte/                photo de la fresque de la salle (référence des couleurs)
 ```
 
 ## Comptes de démonstration
@@ -54,7 +55,7 @@ Hors ligne vis-à-vis des services Expo : préfixer par `EXPO_OFFLINE=1`.
 | Lot | Contenu | État |
 |---|---|---|
 | 1 | Socle : Expo, Supabase, auth, rôles, thème, navigation, seed, build web | fait (à valider) |
-| 2 | Suivi + import InBody | à faire |
+| 2 | Suivi + import InBody : création d'adhérent, saisie de bilan (mesures, tests, VO2 max et zones FC), courbes, comparaison bilan par bilan, import CSV Lookin'Body 120 avec rapprochement et doublons | fait (à valider) |
 | 3 | Séances et carnets | à faire |
 | 4 | Forme du jour | à faire |
 | 5 | Contenus et promos | à faire |

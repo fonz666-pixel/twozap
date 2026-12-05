@@ -1,4 +1,4 @@
-import { Redirect } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
@@ -63,6 +63,7 @@ export default function Connexion() {
       {DEMO.actif ? (
         <Carte accent={couleurs.primaire}>
           <Texte gras>Démonstration</Texte>
+          <Bouton titre="Visite guidée de l'appli" onPress={() => router.push('/visite')} style={{ marginTop: espace.s, marginBottom: espace.m }} />
           <Texte doux petit style={{ marginBottom: espace.m }}>
             Accès coach pour la démonstration :
           </Texte>

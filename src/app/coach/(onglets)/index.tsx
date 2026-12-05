@@ -1,9 +1,9 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { MessageCircle } from 'lucide-react-native';
-import { Pressable, Text, View } from 'react-native';
+import { Building2, CalendarX, ChevronRight, ClipboardList, FileSpreadsheet, MessageCircle, ScanLine, Trophy, UserPlus, UserX } from 'lucide-react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 
-import { Bouton, Carte, Ecran, Pastille, Texte } from '@/components/ui';
+import { Bouton, Carte, Ecran, Pastille, SousTitre, Texte } from '@/components/ui';
 import { lireReglages, useChargement, verifier } from '@/lib/donnees';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -97,103 +97,128 @@ export default function Adherents() {
 
   const FILTRES: [Filtre, string][] = [
     ['tous', 'Tous'],
-    ['alertes', 'Alertes'],
     ['a_traiter', 'À traiter'],
+    ['alertes', 'Alertes'],
     ['performance', 'Performance'],
     ['bien_etre', 'Bien-être'],
   ];
 
+  // Signaux d'un adhérent, du plus grave au moins grave (sans doublon « inactif »).
+  const signaux = (a: any): [string, string][] => {
+    const l: [string, string][] = a.alertes
+      .slice().sort((x: Alerte, y: Alerte) => (x.gravite === 'rouge' ? 0 : 1) - (y.gravite === 'rouge' ? 0 : 1))
+      .map((x: Alerte) => [x.libelle, couleurs[x.gravite]]);
+    if (a.inactif && !l.some(([t]) => /inactif/i.test(t))) l.push(['Inactif 7 j', couleurs.rouge]);
+    if (a.bilanEnRetard) l.push(['Bilan hebdo en retard', couleurs.orange]);
+    if (a.assiduite) {
+      const t = a.assiduite.faites / a.assiduite.prevues;
+      if (t < 0.8) l.push([`Assiduité ${a.assiduite.faites}/${a.assiduite.prevues}`, t >= 0.5 ? couleurs.orange : couleurs.rouge]);
+    }
+    if (a.records) l.unshift([`${a.records} record${a.records > 1 ? 's' : ''}`, couleurs.vert]);
+    return l;
+  };
+
+  const RACCOURCIS = [
+    [UserPlus, 'Nouvel adhérent', '/coach/nouvel-adherent'],
+    [ScanLine, 'Import InBody', '/coach/import-inbody'],
+    [Building2, 'Projet Mérignac', '/coach/projet'],
+    [FileSpreadsheet, 'Fichier clients', '/coach/fichier-clients'],
+  ] as const;
+
+  const aTraiter = donnees ? ([
+    [MessageCircle, 'Messages non lus', donnees.reduce((n, a) => n + a.nonLus, 0), couleurs.primaire],
+    [ClipboardList, 'Bilans hebdo en retard', donnees.filter((a) => a.bilanEnRetard).length, couleurs.orange],
+    [UserX, 'Inactifs depuis 7 jours', donnees.filter((a) => a.inactif).length, couleurs.rouge],
+    [CalendarX, 'Séances manquées', donnees.reduce((n, a) => n + a.manquees, 0), couleurs.orange],
+    [Trophy, 'Nouveaux records', donnees.reduce((n, a) => n + a.records, 0), couleurs.vert],
+  ] as const).filter((x) => x[2] > 0) : [];
+
   return (
     <Ecran
       titre={`Bonjour ${profil?.prenom ?? ''}`}
-      sousTitre={donnees ? `${donnees.length} adhérents · ${donnees.filter((a) => a.alertes.length).length} avec une alerte` : undefined}
+      sousTitre={donnees ? `${donnees.length} adhérents suivis` : undefined}
       chargement={chargement && !donnees}
       erreur={erreur}
       recharger={recharger}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: espace.s, marginBottom: espace.l }}>
-        <Bouton titre="+ Nouvel adhérent" onPress={() => router.push('/coach/nouvel-adherent')} style={{ flexGrow: 1 }} />
-        <Bouton titre="Importer InBody" variante="contour" onPress={() => router.push('/coach/import-inbody')} style={{ flexGrow: 1 }} />
-        <Bouton titre="Projet Mérignac" variante="contour" onPress={() => router.push('/coach/projet')} style={{ flexGrow: 1 }} />
-        <Bouton titre="Fichier clients" variante="contour" onPress={() => router.push('/coach/fichier-clients')} style={{ flexGrow: 1 }} />
-      </View>
-      {donnees ? (
-        <>
-          {/* Tableau « à traiter » : ce qui demande une action du coach, en un coup d'œil */}
-          <Text style={{ fontFamily: polices.moyen, color: couleurs.texteDoux, fontSize: 12, letterSpacing: 1.5, textTransform: 'uppercase', marginBottom: espace.s }}>À traiter</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: espace.s, marginBottom: espace.l }}>
-            {([
-              ['Messages non lus', donnees.reduce((n, a) => n + a.nonLus, 0), couleurs.primaire],
-              ['Bilans hebdo en retard', donnees.filter((a) => a.bilanEnRetard).length, couleurs.orange],
-              ['Inactifs depuis 7 j', donnees.filter((a) => a.inactif).length, couleurs.rouge],
-              ['Séances manquées', donnees.reduce((n, a) => n + a.manquees, 0), couleurs.orange],
-              ['Nouveaux records', donnees.reduce((n, a) => n + a.records, 0), couleurs.vert],
-            ] as const).map(([l, n, c]) => (
-              <View key={l} style={{ flexGrow: 1, flexBasis: '30%', backgroundColor: couleurs.carte, borderRadius: arrondi.m, borderWidth: 1, borderColor: couleurs.bordure, padding: espace.m }}>
-                <Text style={{ fontFamily: polices.chiffre, fontSize: 34, color: n ? c : couleurs.texteDoux }}>{n}</Text>
-                <Texte doux petit>{l}</Texte>
-              </View>
-            ))}
-          </View>
-        </>
-      ) : null}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: espace.s, marginBottom: espace.l }}>
-        {FILTRES.map(([f, libelle]) => (
-          <Pressable
-            key={f}
-            onPress={() => setFiltre(f)}
-            style={{
-              paddingHorizontal: espace.m,
-              paddingVertical: 6,
-              borderRadius: 999,
-              backgroundColor: filtre === f ? couleurs.primaire : couleurs.carte,
-              borderWidth: 1,
-              borderColor: couleurs.bordure,
-            }}>
-            <Texte petit gras style={{ color: filtre === f ? couleurs.fond : couleurs.texte }}>{libelle}</Texte>
+      {/* Raccourcis */}
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: espace.xl }}>
+        {RACCOURCIS.map(([Icone, libelle, chemin], i) => (
+          <Pressable key={chemin} onPress={() => router.push(chemin)} style={({ pressed }) => [{ alignItems: 'center', width: '24%', gap: 8 }, pressed && { opacity: 0.7 }]}>
+            <View style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center',
+              backgroundColor: i === 0 ? couleurs.primaire : couleurs.carte, borderWidth: 1, borderColor: i === 0 ? couleurs.primaire : couleurs.bordure }}>
+              <Icone size={24} color={i === 0 ? couleurs.surPrimaire : couleurs.primaire} />
+            </View>
+            <Text style={{ fontFamily: polices.moyen, fontSize: 12, color: couleurs.texte, textAlign: 'center' }}>{libelle}</Text>
           </Pressable>
         ))}
       </View>
 
-      {liste.map((a) => (
-        <Carte
-          key={a.id}
-          accent={a.alertes.some((x: Alerte) => x.gravite === 'rouge') ? couleurs.rouge : a.alertes.length ? couleurs.orange : couleurs.vert}
-          onPress={() => router.push({ pathname: '/coach/adherent/[id]', params: { id: a.id } })}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Texte gras style={{ fontSize: 17 }}>
-              {a.profile.prenom} {a.profile.nom}
-            </Texte>
-            <Texte doux petit>{a.public_cible === 'performance' ? 'Performance' : 'Bien-être'}</Texte>
-          </View>
-          <Texte doux petit>
-            {a.objectif_principal} · {a.etape?.nom ?? '—'} · {a.solde} séance{a.solde > 1 ? 's' : ''}
-          </Texte>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: espace.s, marginTop: espace.s, flexWrap: 'wrap' }}>
-            {a.assiduite ? (() => {
-              const t = a.assiduite.faites / a.assiduite.prevues;
-              const c = t >= 0.8 ? couleurs.vert : t >= 0.5 ? couleurs.orange : couleurs.rouge;
-              return <Pastille texte={`Assiduité ${a.assiduite.faites}/${a.assiduite.prevues}`} couleur={c} />;
-            })() : null}
-            {a.inactif ? <Pastille texte="Inactif 7 j" couleur={couleurs.rouge} /> : null}
-            {a.bilanEnRetard ? <Pastille texte="Bilan hebdo en retard" couleur={couleurs.orange} /> : null}
-            {a.records ? <Pastille texte={`${a.records} record${a.records > 1 ? 's' : ''}`} couleur={couleurs.vert} /> : null}
-            {a.nonLus ? (
-              <Pressable onPress={() => router.push({ pathname: '/coach/messages/[id]', params: { id: a.id } })}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: couleurs.primaire, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
-                <MessageCircle size={13} color={couleurs.surPrimaire} />
-                <Text style={{ fontFamily: polices.gras, fontSize: 12, color: couleurs.surPrimaire }}>{a.nonLus}</Text>
-              </Pressable>
-            ) : null}
-          </View>
-          {a.alertes.length ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: espace.s }}>
-              {a.alertes.map((x: Alerte) => (
-                <Pastille key={x.code} texte={x.libelle} couleur={couleurs[x.gravite]} />
+      {donnees ? (
+        <>
+          {/* À traiter : seulement ce qui demande une action */}
+          <SousTitre>À traiter</SousTitre>
+          {aTraiter.length ? (
+            <View style={{ backgroundColor: couleurs.carte, borderRadius: arrondi.l, borderWidth: 1, borderColor: couleurs.bordure, marginBottom: espace.xl, overflow: 'hidden' }}>
+              {aTraiter.map(([Icone, libelle, n, c], i) => (
+                <Pressable key={libelle} onPress={() => setFiltre('a_traiter')}
+                  style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: espace.m, paddingVertical: 14, paddingHorizontal: espace.l,
+                    borderTopWidth: i ? 1 : 0, borderTopColor: couleurs.bordure }, pressed && { backgroundColor: couleurs.carteHaute }]}>
+                  <Icone size={20} color={c} />
+                  <Texte style={{ flex: 1 }}>{libelle}</Texte>
+                  <Text style={{ fontFamily: polices.chiffre, fontSize: 24, color: c }}>{n}</Text>
+                </Pressable>
               ))}
             </View>
-          ) : null}
-        </Carte>
-      ))}
+          ) : (
+            <Carte accent={couleurs.vert}><Texte>Rien à traiter : tout roule.</Texte></Carte>
+          )}
+
+          {/* Adhérents */}
+          <SousTitre>Adhérents</SousTitre>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: espace.s, paddingBottom: espace.m }}>
+            {FILTRES.map(([f, libelle]) => (
+              <Pressable key={f} onPress={() => setFiltre(f)}
+                style={{ paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, backgroundColor: filtre === f ? couleurs.primaire : couleurs.carte,
+                  borderWidth: 1, borderColor: filtre === f ? couleurs.primaire : couleurs.bordure }}>
+                <Text style={{ fontFamily: polices.moyen, fontSize: 13, color: filtre === f ? couleurs.surPrimaire : couleurs.texte }}>{libelle}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+
+          {liste.map((a) => {
+            const sig = signaux(a);
+            const grave = a.alertes.some((x: Alerte) => x.gravite === 'rouge') || a.inactif;
+            const teinte = grave ? couleurs.rouge : sig.some(([, c]) => c !== couleurs.vert) ? couleurs.orange : couleurs.vert;
+            return (
+              <Pressable key={a.id} onPress={() => router.push({ pathname: '/coach/adherent/[id]', params: { id: a.id } })}
+                style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: espace.m, backgroundColor: couleurs.carte, borderRadius: arrondi.m,
+                  borderWidth: 1, borderColor: couleurs.bordure, padding: espace.m, marginBottom: espace.s }, pressed && { opacity: 0.8 }]}>
+                <View style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: couleurs.carteHaute, borderWidth: 2, borderColor: teinte }}>
+                  <Text style={{ fontFamily: polices.titre, fontSize: 18, color: couleurs.titre }}>{(a.profile.prenom?.[0] ?? '') + (a.profile.nom?.[0] ?? '')}</Text>
+                </View>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Texte gras numberOfLines={1}>{a.profile.prenom} {a.profile.nom}</Texte>
+                  {sig.length ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Pastille texte={sig[0][0]} couleur={sig[0][1]} />
+                      {sig.length > 1 ? <Texte doux petit>+{sig.length - 1}</Texte> : null}
+                    </View>
+                  ) : (
+                    <Texte doux petit numberOfLines={1}>{a.etape?.nom ?? (a.public_cible === 'performance' ? 'Performance' : 'Bien-être')} · {a.solde} séance{a.solde > 1 ? 's' : ''}</Texte>
+                  )}
+                </View>
+                {a.nonLus ? (
+                  <Pressable onPress={() => router.push({ pathname: '/coach/messages/[id]', params: { id: a.id } })} hitSlop={8}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: couleurs.primaire, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 }}>
+                    <MessageCircle size={13} color={couleurs.surPrimaire} />
+                    <Text style={{ fontFamily: polices.gras, fontSize: 12, color: couleurs.surPrimaire }}>{a.nonLus}</Text>
+                  </Pressable>
+                ) : <ChevronRight size={18} color={couleurs.texteDoux} />}
+              </Pressable>
+            );
+          })}
+        </>
+      ) : null}
 
       <Bouton titre="Se déconnecter" variante="contour" onPress={deconnexion} style={{ marginTop: espace.xl }} />
     </Ecran>

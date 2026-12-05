@@ -5,6 +5,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { PastilleVisite } from '@/components/pastille-visite';
 import { SessionProvider, useSession } from '@/lib/session';
 import { couleurs } from '@/theme';
 
@@ -17,7 +18,12 @@ function Navigation() {
     if (!chargement && polices) SplashScreen.hideAsync();
   }, [chargement, polices]);
   if (!polices) return null;
-  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: couleurs.fond } }} />;
+  return (
+    <>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: couleurs.fond } }} />
+      <PastilleVisite />
+    </>
+  );
 }
 
 export default function RootLayout() {

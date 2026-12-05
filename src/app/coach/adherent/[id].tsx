@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 
+import { AccesQr } from '@/components/acces-qr';
 import { Suivi, useSuivi } from '@/components/suivi';
 import { Bouton, Carte, Chiffre, Ecran, Ligne, Pastille, SousTitre, Texte } from '@/components/ui';
 import { lireReglages, useChargement, verifier } from '@/lib/donnees';
@@ -79,6 +80,8 @@ export default function FicheAdherent() {
               }
             />
           </Carte>
+
+          <AccesQr adherentId={id} prenom={p.prenom} />
 
           <View style={{ flexDirection: 'row', gap: espace.m }}>
             <Carte style={{ flex: 1 }}>

@@ -21,3 +21,12 @@ export const DEMO = {
     { email: 'antoine.demo@example.com', libelle: 'Antoine (carnet presque vide)' },
   ],
 };
+
+/**
+ * Adresse publique de l'appli, utilisée dans les QR codes (activation, accueil).
+ * Sur le web, l'adresse de la page en cours ; sinon EXPO_PUBLIC_SITE_URL.
+ */
+export const adresseSite = (): string =>
+  typeof window !== 'undefined' && window.location?.origin
+    ? window.location.origin
+    : (process.env.EXPO_PUBLIC_SITE_URL ?? 'https://twozap-demo.netlify.app');

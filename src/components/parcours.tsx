@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { Objectifs } from '@/components/objectifs';
 import { Carte, SousTitre, Texte } from '@/components/ui';
 import { useChargement, verifier } from '@/lib/donnees';
 import { dateLongue } from '@/lib/format';
@@ -76,7 +77,7 @@ export function Etapes({ p, pour }: { p: Parcours; pour: 'adherent' | 'coach' })
                     <View style={{ flex: 1 }}>
                       <Texte style={{ opacity: x.fait ? 1 : 0.8 }}>{x.libelle}</Texte>
                       {x.fait && x.date ? <Texte doux petit>le {dateLongue(x.date)}</Texte> : null}
-                      {x.detail && x.libelle !== 'Objectif principal fixé' ? <Texte doux petit>{x.detail}</Texte> : null}
+                      {x.detail && x.libelle !== 'Objectifs choisis' ? <Texte doux petit>{x.detail}</Texte> : null}
                       {!x.fait && etat !== 'avenir' ? (
                         <Texte petit style={{ color: couleurs.primaire }}>→ {pour === 'coach' ? x.action_coach : x.action}</Texte>
                       ) : null}
@@ -124,7 +125,7 @@ export function Progres({ p }: { p: Parcours }) {
 
 /** Fiche adhérent (coach) : où en est la personne dans la méthode, et ce que le coach doit faire pour la faire avancer. */
 export function CarteParcoursCoach({ adherentId }: { adherentId: string }) {
-  const { donnees: p } = useChargement(() => lireParcours(adherentId), [adherentId]);
+  const { donnees: p, recharger } = useChargement(() => lireParcours(adherentId), [adherentId]);
   if (!p) return null;
   return (
     <>
@@ -136,6 +137,7 @@ export function CarteParcoursCoach({ adherentId }: { adherentId: string }) {
         ) : <Texte style={{ marginTop: espace.s, color: couleurs.vert }}>Tout est à jour.</Texte>}
       </Carte>
       <Etapes p={p} pour="coach" />
+      <Objectifs adherentId={adherentId} pour="coach" onChange={recharger} />
       <Progres p={p} />
     </>
   );

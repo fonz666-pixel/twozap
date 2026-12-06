@@ -1,3 +1,4 @@
+import { Objectifs } from '@/components/objectifs';
 import { Avancement, Etapes, lireParcours, Progres } from '@/components/parcours';
 import { Carte, Ecran, SousTitre, Texte } from '@/components/ui';
 import { useChargement, verifier } from '@/lib/donnees';
@@ -15,7 +16,7 @@ export default function ParcoursEcran() {
   const { donnees: d, erreur, chargement, recharger } = useChargement(async () => {
     const [p, adherent, bilans] = await Promise.all([
       lireParcours(adherentId!),
-      supabase.from('adherents').select('objectif_principal, objectifs_secondaires, periodicite_bilan_j').eq('id', adherentId!).single().then(verifier),
+      supabase.from('adherents').select('periodicite_bilan_j').eq('id', adherentId!).single().then(verifier),
       supabase.from('assessments').select('date').eq('adherent_id', adherentId!).order('date', { ascending: false }).limit(1).then(verifier),
     ]);
     return { p, adherent: adherent as any, dernierBilan: (bilans as any[])[0] ?? null };
@@ -53,11 +54,7 @@ export default function ParcoursEcran() {
 
           <Progres p={d.p} />
 
-          <SousTitre>Mes objectifs</SousTitre>
-          <Carte>
-            <Texte gras>{d.adherent.objectif_principal || 'À fixer avec votre coach'}</Texte>
-            {(d.adherent.objectifs_secondaires ?? []).map((o: string) => <Texte key={o} doux>• {o}</Texte>)}
-          </Carte>
+          <Objectifs adherentId={adherentId!} pour="adherent" onChange={recharger} />
 
           <SousTitre>Prochain bilan</SousTitre>
           <Carte accent={prochainBilan && prochainBilan < new Date() ? couleurs.orange : couleurs.primaire}>

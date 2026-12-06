@@ -15,6 +15,7 @@ import { couleurs, espace } from '@/theme';
 type Creneau = {
   id: string; debut: string; fin: string; activity_id: string; activite: string; coach: string | null;
   capacite: number; places_restantes: number; inscrit: boolean; ouvert: boolean;
+  rang_attente: number; en_attente: number;
 };
 
 /**
@@ -210,7 +211,7 @@ export default function Seances() {
                     <View style={{ flex: 1 }}>
                       <Texte>{heure(c.debut)} · {c.activite}</Texte>
                       <Texte doux petit>
-                        {c.coach ? `avec ${c.coach} · ` : ''}{c.places_restantes > 0 ? `${c.places_restantes} place${c.places_restantes > 1 ? 's' : ''}` : 'complet'}
+                        {c.coach ? `avec ${c.coach} · ` : ''}{c.places_restantes > 0 ? `${c.places_restantes} place${c.places_restantes > 1 ? 's' : ''}` : `complet${c.en_attente ? ` · ${c.en_attente} en attente` : ''}`}
                       </Texte>
                     </View>
                     {c.inscrit ? (
@@ -219,7 +220,16 @@ export default function Seances() {
                       <Texte doux petit>bientôt</Texte>
                     ) : c.places_restantes > 0 ? (
                       <Bouton titre="Réserver" onPress={() => reserver(c)} desactive={envoi} style={{ paddingVertical: 6 }} />
-                    ) : null}
+                    ) : c.rang_attente > 0 ? (
+                      <Pressable onPress={() => action(() => supabase.rpc('quitter_attente', { p_slot: c.id }), () => 'Vous avez quitté la liste d\'attente.')}>
+                        <Pastille texte={`En attente · ${c.rang_attente}${c.rang_attente === 1 ? 'er' : 'e'}`} couleur={couleurs.orange} />
+                        <Texte doux petit style={{ textAlign: 'right', marginTop: 2 }}>quitter</Texte>
+                      </Pressable>
+                    ) : (
+                      <Bouton titre="Liste d'attente" variante="contour" desactive={envoi} style={{ paddingVertical: 6 }}
+                        onPress={() => action(() => supabase.rpc('rejoindre_attente', { p_slot: c.id }),
+                          (rang) => `Vous êtes ${rang === 1 ? '1er' : `${rang}e`} sur la liste d'attente. Si une place se libère, vous serez inscrit automatiquement et prévenu par e-mail.`)} />
+                    )}
                   </View>
                   {invitationDispo && c.ouvert && c.places_restantes > 0 ? (
                     invitation?.slot.id === c.id ? (

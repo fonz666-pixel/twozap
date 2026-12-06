@@ -1,13 +1,15 @@
 import { router } from 'expo-router';
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 
-import { Bouton, Carte, Champ, Choix, Ecran, Pastille, Texte, Vide } from '@/components/ui';
+import { Bouton, Carte, Champ, Choix, Ecran, Pastille, SousTitre, Texte, Vide } from '@/components/ui';
 import { useChargement, verifier } from '@/lib/donnees';
 import { dateLongue, heure } from '@/lib/format';
+import { lireDateHeure } from '@/lib/planning';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
-import { couleurs, espace } from '@/theme';
+import { arrondi, couleurs, espace, largeurMax, polices } from '@/theme';
 
 const STATUT: Record<string, [string, string]> = {
   reservee: ['Réservé', couleurs.marronClair],
@@ -15,157 +17,459 @@ const STATUT: Record<string, [string, string]> = {
   absente: ['Absent', couleurs.rouge],
   annulee_tardive: ['Annulé tard', couleurs.orange],
 };
+const JOURS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+const JOURS_EN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const HAUTEUR_HEURE = 74;   // hauteur d'une plage d'une heure (grandes cases faciles à toucher)
 
-/** Date « JJ/MM » ou « JJ/MM/AAAA » + heure « HH:MM » (heure de Paris) -> Date. */
-function lireDateHeure(j: string, h: string): Date | null {
-  const m = j.trim().match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/);
-  const t = h.trim().match(/^(\d{1,2})[:h](\d{2})$/);
-  if (!m || !t) return null;
-  const an = m[3] ? Number(m[3]) : new Date().getFullYear();
-  // Décalage de Paris ce jour-là (hiver +1, été +2).
-  const essai = new Date(Date.UTC(an, Number(m[2]) - 1, Number(m[1]), Number(t[1]), Number(t[2])));
-  const paris = new Date(essai.toLocaleString('en-US', { timeZone: 'Europe/Paris' }));
-  const utc = new Date(essai.toLocaleString('en-US', { timeZone: 'UTC' }));
-  return new Date(essai.getTime() - (paris.getTime() - utc.getTime()));
+type Vue = 'jour' | 'semaine' | 'mois' | 'liste';
+
+/** Jour (0 = lundi), heure (7) et clé de date (« 2026-12-07 ») d'un instant, à l'heure de Paris. */
+function paris(d: string | Date) {
+  const x = new Date(d);
+  return {
+    jour: JOURS_EN.indexOf(x.toLocaleDateString('en-US', { timeZone: 'Europe/Paris', weekday: 'short' })),
+    h: Number(x.toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', hour12: false }).slice(0, 2)),
+    cle: x.toLocaleDateString('fr-CA', { timeZone: 'Europe/Paris' }),
+  };
+}
+const cleLocale = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const jjmm = (d: Date) => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+const jjmmaaaa = (d: Date) => `${jjmm(d)}/${d.getFullYear()}`;
+const plusJours = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const lundiDe = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+
+/** Couleur de remplissage d'une séance. */
+function teinte(pris: number, cap: number) {
+  if (pris >= cap) return couleurs.rouge;
+  if (pris / cap >= 0.75) return couleurs.orange;
+  if (pris > 0) return couleurs.vert;
+  return couleurs.texteDoux;
 }
 
-/** Planning des coachs : créneaux, réservations, pointage des présences, invités. */
+/** Début et fin de la période affichée. */
+function periode(vue: Vue, ancre: Date): [Date, Date] {
+  const a = new Date(ancre); a.setHours(0, 0, 0, 0);
+  if (vue === 'jour') return [a, plusJours(a, 1)];
+  if (vue === 'mois') {
+    const debut = lundiDe(new Date(a.getFullYear(), a.getMonth(), 1));
+    const dernier = new Date(a.getFullYear(), a.getMonth() + 1, 0);
+    return [debut, plusJours(lundiDe(dernier), 7)];
+  }
+  const l = lundiDe(a);
+  return [l, plusJours(l, 7)];
+}
+
+/**
+ * Planning des coachs, comme un agenda : vues Jour / Semaine / Mois (et Liste),
+ * plages horaires fixes, une case vide se touche pour créer une séance à cette heure-là.
+ * Une séance se touche pour voir les inscrits, pointer, gérer la liste d'attente ou la modifier.
+ */
 export default function Planning() {
   const { profil } = useSession();
-  const [jours, setJours] = useState(7);
+  const { width } = useWindowDimensions();
+  const [vue, setVue] = useState<Vue>('semaine');
+  const [ancre, setAncre] = useState(() => new Date());
+  const [coach, setCoach] = useState<string>('tous');
+  const [choisi, setChoisi] = useState<string | null>(null);
+  const [debut, fin] = periode(vue, ancre);
+
   const { donnees: d, erreur, chargement, recharger } = useChargement(async () => {
-    const debut = new Date(); debut.setHours(0, 0, 0, 0);
-    const fin = new Date(debut.getTime() + jours * 86400000);
-    const [creneaux, activites] = await Promise.all([
+    const [creneaux, activites, coachs] = await Promise.all([
       supabase
         .from('slots')
-        .select('id, debut, fin, capacite, activity:activities(nom), coach:profiles(prenom), '
+        .select('id, debut, fin, capacite, coach_id, activity:activities(id, nom), coach:profiles(prenom), '
           + 'bookings(id, statut, avantage_id, adherent:adherents(id, profile:profiles!adherents_profile_id_fkey(prenom, nom))), '
-          + 'invites(id, prenom, statut, adherent:adherents(profile:profiles!adherents_profile_id_fkey(prenom)))')
+          + 'invites(id, prenom, statut, adherent:adherents(profile:profiles!adherents_profile_id_fkey(prenom))), '
+          + 'liste_attente(id, statut, cree_le, adherent:adherents(id, profile:profiles!adherents_profile_id_fkey(prenom, nom)))')
         .gte('debut', debut.toISOString()).lt('debut', fin.toISOString()).order('debut').then(verifier),
       supabase.from('activities').select('id, nom, duree_min').eq('actif', true).order('ordre').then(verifier),
+      supabase.from('profiles').select('id, prenom').in('role', ['coach', 'admin']).order('prenom').then(verifier),
     ]);
-    const parJour = new Map<string, any[]>();
-    for (const c of creneaux as any[]) {
-      const j = new Date(c.debut).toLocaleDateString('fr-CA', { timeZone: 'Europe/Paris' });
-      parJour.set(j, [...(parJour.get(j) ?? []), c]);
-    }
-    return { jours: [...parJour.entries()], activites: activites as any[] };
-  }, [jours]);
+    return { creneaux: creneaux as any[], activites: activites as any[], coachs: coachs as any[] };
+  }, [debut.getTime(), fin.getTime()]);
 
-  const [form, setForm] = useState<{ activite: string; date: string; heure: string; capacite: string; semaines: string } | null>(null);
+  const [form, setForm] = useState<{ activite: string; date: string; heure: string; capacite: string; semaines: string; coach: string } | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; texte: string } | null>(null);
   const [envoi, setEnvoi] = useState(false);
+
+  const visibles = (d?.creneaux ?? []).filter((c) => coach === 'tous' || c.coach_id === coach);
+  const pris = (c: any) => (c.bookings as any[]).filter((b) => ['reservee', 'honoree'].includes(b.statut)).length
+    + (c.invites as any[]).filter((i) => ['prevu', 'venu'].includes(i.statut)).length;
+  const attente = (c: any) => (c.liste_attente as any[]).filter((w) => w.statut === 'attente');
+  const selection = visibles.find((c) => c.id === choisi) ?? null;
+
+  const nouvelle = (jour?: Date, h?: number) => {
+    setChoisi(null); setMessage(null);
+    setForm({ activite: d?.activites[0]?.id ?? '', date: jour ? jjmmaaaa(jour) : '', heure: h != null ? `${String(h).padStart(2, '0')}:00` : '',
+              capacite: '4', semaines: '1', coach: coach !== 'tous' ? coach : profil?.id ?? '' });
+  };
 
   async function creer() {
     if (!form) return;
     const act = d!.activites.find((a) => a.id === form.activite);
-    const debut = lireDateHeure(form.date, form.heure);
-    if (!act || !debut) return setMessage({ ok: false, texte: 'Activité, date (JJ/MM) et heure (HH:MM) obligatoires.' });
+    const deb = lireDateHeure(form.date, form.heure);
+    if (!act || !deb) return setMessage({ ok: false, texte: 'Activité, date (JJ/MM) et heure (HH:MM) obligatoires.' });
     const n = Math.max(1, Math.min(Number(form.semaines) || 1, 26));
     const lignes = Array.from({ length: n }, (_, k) => {
-      const deb = new Date(debut.getTime() + k * 7 * 86400000);
-      return { activity_id: act.id, coach_id: profil!.id, debut: deb.toISOString(),
-               fin: new Date(deb.getTime() + act.duree_min * 60000).toISOString(), capacite: Number(form.capacite) || 1 };
+      const x = new Date(deb.getTime() + k * 7 * 86400000);
+      return { activity_id: act.id, coach_id: form.coach || profil!.id, debut: x.toISOString(),
+               fin: new Date(x.getTime() + act.duree_min * 60000).toISOString(), capacite: Math.max(1, Number(form.capacite) || 1) };
     });
     setEnvoi(true);
     const { error } = await supabase.from('slots').insert(lignes);
     setEnvoi(false);
     if (error) return setMessage({ ok: false, texte: error.message });
-    setMessage({ ok: true, texte: `${n} créneau${n > 1 ? 'x' : ''} ${act.nom} créé${n > 1 ? 's' : ''}.` });
+    setMessage({ ok: true, texte: `${n} séance${n > 1 ? 's' : ''} ${act.nom} créée${n > 1 ? 's' : ''}.` });
     setForm(null);
     recharger();
   }
 
-  async function faire(p: PromiseLike<{ error: any }>) {
-    setEnvoi(true);
+  async function faire(p: PromiseLike<{ error: any }>, ok?: string) {
+    setEnvoi(true); setMessage(null);
     const { error } = await p;
     setEnvoi(false);
     if (error) setMessage({ ok: false, texte: error.message });
+    else if (ok) setMessage({ ok: true, texte: ok });
     recharger();
   }
 
+  function deplacer(sens: number) {
+    setChoisi(null);
+    const a = new Date(ancre);
+    if (vue === 'jour') a.setDate(a.getDate() + sens);
+    else if (vue === 'mois') a.setMonth(a.getMonth() + sens, 1);
+    else a.setDate(a.getDate() + 7 * sens);
+    setAncre(a);
+  }
+
+  const titrePeriode = vue === 'jour' ? dateLongue(debut)
+    : vue === 'mois' ? `${MOIS[ancre.getMonth()]} ${ancre.getFullYear()}`
+    : `Semaine du ${jjmm(debut)} au ${jjmm(plusJours(debut, 6))}`;
+  const total = visibles.reduce((s, c) => s + c.capacite, 0);
+  const occupes = visibles.reduce((s, c) => s + Math.min(pris(c), c.capacite), 0);
+
+  // Plages horaires : 6 h – 21 h, élargies si une séance tombe en dehors.
+  const heuresSeances = visibles.map((c) => paris(c.debut).h);
+  const hMin = Math.min(6, ...heuresSeances);
+  const hMax = Math.max(21, ...heuresSeances);
+  const plages = Array.from({ length: hMax - hMin + 1 }, (_, k) => hMin + k);
+  const jours = vue === 'jour' ? [debut] : Array.from({ length: 7 }, (_, k) => plusJours(debut, k));
+  const largeurUtile = Math.min(width, largeurMax) - espace.l * 2 - 44;
+  const colonne = vue === 'jour' ? largeurUtile : Math.max(96, Math.floor(largeurUtile / 7));
+  const aujourdhui = cleLocale(new Date());
+
+  const carteSeance = (c: any, compacte: boolean) => {
+    const p = pris(c); const t = teinte(p, c.capacite); const att = attente(c).length;
+    const passe = new Date(c.fin).getTime() < Date.now();
+    return (
+      <Pressable key={c.id} onPress={() => { setForm(null); setChoisi(c.id); }}
+        style={{ flex: 1, borderRadius: arrondi.s, padding: 6, borderWidth: 1.5, opacity: passe ? 0.55 : 1, borderLeftWidth: 4,
+          borderColor: choisi === c.id ? couleurs.primaire : t, backgroundColor: t + '26' }}>
+        <Text numberOfLines={1} style={{ fontFamily: polices.gras, fontSize: 12, color: couleurs.texte }}>
+          {heure(c.debut).replace(' h ', 'h')} {compacte ? '' : '· '}{compacte ? '' : c.activity?.nom}
+        </Text>
+        {compacte ? <Text numberOfLines={1} style={{ fontFamily: polices.texte, fontSize: 11, color: couleurs.texte }}>{c.activity?.nom}</Text> : null}
+        <Text style={{ fontFamily: polices.chiffre, fontSize: 18, color: t }}>{p}/{c.capacite}{p >= c.capacite ? ' complet' : ''}</Text>
+        <Text numberOfLines={1} style={{ fontFamily: polices.texte, fontSize: 11, color: couleurs.texteDoux }}>
+          {c.coach?.prenom ?? ''}{att ? ` · ${att} en attente` : ''}
+        </Text>
+      </Pressable>
+    );
+  };
+
   return (
-    <Ecran titre="Planning" sousTitre={`Les ${jours} prochains jours`} chargement={chargement && !d} erreur={erreur} recharger={recharger}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: espace.s, marginBottom: espace.m }}>
-        <Bouton titre="+ Créneau" onPress={() => setForm({ activite: '', date: '', heure: '', capacite: '1', semaines: '1' })} style={{ flexGrow: 1 }} />
-        <Bouton titre="QR code de l'accueil" variante="contour" onPress={() => router.push('/coach/qr-accueil')} style={{ flexGrow: 1 }} />
+    <Ecran titre="Planning" chargement={chargement && !d} erreur={erreur} recharger={recharger}>
+      {/* Vue + période */}
+      <View style={{ flexDirection: 'row', backgroundColor: couleurs.carte, borderRadius: 999, borderWidth: 1, borderColor: couleurs.bordure, padding: 3, marginBottom: espace.m }}>
+        {([['jour', 'Jour'], ['semaine', 'Semaine'], ['mois', 'Mois'], ['liste', 'Liste']] as const).map(([v, l]) => (
+          <Pressable key={v} onPress={() => { setVue(v); setChoisi(null); }}
+            style={{ flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 999, backgroundColor: vue === v ? couleurs.primaire : 'transparent' }}>
+            <Text style={{ fontFamily: polices.gras, color: vue === v ? couleurs.surPrimaire : couleurs.texte }}>{l}</Text>
+          </Pressable>
+        ))}
       </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: espace.s, marginBottom: espace.s }}>
+        <Pressable onPress={() => deplacer(-1)} hitSlop={8} style={styles.fleche}><ChevronLeft size={20} color={couleurs.texte} /></Pressable>
+        <Pressable onPress={() => { setAncre(new Date()); setChoisi(null); }} style={{ flex: 1, alignItems: 'center' }}>
+          <Texte gras style={{ textTransform: vue === 'mois' ? 'capitalize' : 'none' }}>{titrePeriode}</Texte>
+          <Texte doux petit>{visibles.length} séance{visibles.length > 1 ? 's' : ''} · {occupes}/{total} places prises</Texte>
+        </Pressable>
+        <Pressable onPress={() => deplacer(1)} hitSlop={8} style={styles.fleche}><ChevronRight size={20} color={couleurs.texte} /></Pressable>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: espace.s, paddingBottom: espace.m }}>
+        {[['tous', 'Tous les coachs'], ...(d?.coachs ?? []).map((c) => [c.id, c.id === profil?.id ? `Moi (${c.prenom})` : c.prenom])].map(([id, l]) => (
+          <Puce key={id} actif={coach === id} texte={l} onPress={() => { setCoach(id); setChoisi(null); }} />
+        ))}
+        <Puce actif={false} texte="+ Séance" onPress={() => nouvelle()} />
+        <Puce actif={false} texte="Semaine type" onPress={() => router.push('/coach/semaine-type')} />
+        <Puce actif={false} texte="QR de l'accueil" onPress={() => router.push('/coach/qr-accueil')} />
+      </ScrollView>
 
       {message ? <Carte accent={message.ok ? couleurs.vert : couleurs.rouge}><Texte>{message.texte}</Texte></Carte> : null}
 
-      {form && d ? (
-        <Carte accent={couleurs.primaire}>
-          <Choix libelle="Activité" valeur={form.activite} onChange={(v) => setForm({ ...form, activite: v })}
-            options={d.activites.map((a) => [a.id, a.nom] as [string, string])} />
-          <View style={{ flexDirection: 'row', gap: espace.m }}>
-            <Champ libelle="Date" placeholder="JJ/MM" valeur={form.date} onChange={(v) => setForm({ ...form, date: v })} style={{ flex: 1 }} />
-            <Champ libelle="Heure" placeholder="HH:MM" valeur={form.heure} onChange={(v) => setForm({ ...form, heure: v })} style={{ flex: 1 }} />
+      {/* Jour et semaine : plages horaires fixes, cases vides cliquables */}
+      {d && (vue === 'jour' || vue === 'semaine') ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -espace.l }} contentContainerStyle={{ paddingHorizontal: espace.l }}>
+          <View>
+            <View style={{ flexDirection: 'row' }}>
+              <View style={{ width: 44 }} />
+              {jours.map((j, k) => {
+                const auj = cleLocale(j) === aujourdhui;
+                return (
+                  <Pressable key={k} onPress={() => { setVue('jour'); setAncre(j); }} style={{ width: colonne, alignItems: 'center', paddingVertical: 6 }}>
+                    <Text style={{ fontFamily: polices.gras, color: auj ? couleurs.primaire : couleurs.texte }}>{JOURS[(j.getDay() + 6) % 7]}</Text>
+                    <View style={{ minWidth: 30, alignItems: 'center', borderRadius: 999, backgroundColor: auj ? couleurs.primaire : 'transparent', paddingHorizontal: 6 }}>
+                      <Text style={{ fontFamily: polices.chiffre, fontSize: 18, color: auj ? couleurs.surPrimaire : couleurs.texteDoux }}>{j.getDate()}</Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {plages.map((h) => (
+              <View key={h} style={{ flexDirection: 'row', minHeight: HAUTEUR_HEURE, borderTopWidth: 1, borderTopColor: couleurs.bordure }}>
+                <View style={{ width: 44, paddingTop: 4 }}>
+                  <Text style={{ fontFamily: polices.chiffre, fontSize: 15, color: couleurs.texteDoux }}>{h}h</Text>
+                </View>
+                {jours.map((j, k) => {
+                  const ici = visibles.filter((c) => { const p = paris(c.debut); return p.cle === cleLocale(j) && p.h === h; });
+                  const passe = new Date(j.getFullYear(), j.getMonth(), j.getDate(), h + 1).getTime() < Date.now();
+                  return (
+                    <View key={k} style={{ width: colonne, padding: 2, borderLeftWidth: 1, borderLeftColor: couleurs.bordure, gap: 2,
+                      flexDirection: vue === 'jour' ? 'row' : 'column' }}>
+                      {ici.map((c) => carteSeance(c, vue === 'semaine'))}
+                      {!passe && (ici.length === 0 || vue === 'jour') ? (
+                        <Pressable onPress={() => nouvelle(j, h)}
+                          style={({ pressed }) => ({ flex: ici.length ? 0 : 1, minHeight: HAUTEUR_HEURE - 6, width: ici.length ? 44 : undefined, borderRadius: arrondi.s,
+                            alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? couleurs.primaireClair : 'transparent' })}>
+                          <Plus size={16} color={couleurs.bordure} />
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  );
+                })}
+              </View>
+            ))}
           </View>
-          <View style={{ flexDirection: 'row', gap: espace.m }}>
-            <Champ libelle="Places" valeur={form.capacite} onChange={(v) => setForm({ ...form, capacite: v })} clavier="numeric" style={{ flex: 1 }} />
-            <Champ libelle="Répéter" unite="semaines" valeur={form.semaines} onChange={(v) => setForm({ ...form, semaines: v })} clavier="numeric" style={{ flex: 1 }} />
-          </View>
-          <View style={{ flexDirection: 'row', gap: espace.s }}>
-            <Bouton titre="Créer" onPress={creer} desactive={envoi} style={{ flex: 1 }} />
-            <Bouton titre="Annuler" variante="contour" onPress={() => setForm(null)} style={{ flex: 1 }} />
-          </View>
-        </Carte>
+        </ScrollView>
       ) : null}
 
-      {d && d.jours.length === 0 ? <Vide>Aucun créneau sur la période.</Vide> : null}
-      {(d?.jours ?? []).map(([jour, creneaux]) => (
-        <Carte key={jour}>
-          <Texte gras style={{ fontSize: 17, color: couleurs.titre, marginBottom: espace.xs }}>{dateLongue(creneaux[0].debut)}</Texte>
-          {creneaux.map((c: any) => {
-            const resas = (c.bookings as any[]).filter((b) => b.statut !== 'annulee');
-            const invites = (c.invites as any[]).filter((i) => i.statut !== 'annule');
-            const commence = new Date(c.debut).getTime() - Date.now() < 2 * 3600000;   // pointage possible 2 h avant
-            return (
-              <View key={c.id} style={{ paddingVertical: espace.s, borderTopWidth: 1, borderTopColor: couleurs.bordure }}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                  <Texte gras>{heure(c.debut)} · {c.activity?.nom}</Texte>
-                  <Texte doux petit>{resas.filter((b) => b.statut !== 'annulee_tardive').length + invites.length} / {c.capacite} · {c.coach?.prenom ?? ''}</Texte>
-                </View>
-                {resas.map((b) => (
-                  <View key={b.id} style={{ flexDirection: 'row', alignItems: 'center', gap: espace.s, marginTop: 6 }}>
-                    <Pressable style={{ flex: 1 }} onPress={() => router.push({ pathname: '/coach/adherent/[id]', params: { id: b.adherent.id } })}>
-                      <Texte>{b.adherent?.profile?.prenom} {b.adherent?.profile?.nom}{b.avantage_id ? ' · offerte' : ''}</Texte>
-                    </Pressable>
-                    {b.statut === 'reservee' && commence ? (
-                      <>
-                        <Bouton titre="Présent" onPress={() => faire(supabase.rpc('pointer_coach', { p_booking: b.id, p_present: true }))} desactive={envoi} style={{ paddingVertical: 4, paddingHorizontal: espace.s }} />
-                        <Bouton titre="Absent" variante="contour" onPress={() => faire(supabase.rpc('pointer_coach', { p_booking: b.id, p_present: false }))} desactive={envoi} style={{ paddingVertical: 4, paddingHorizontal: espace.s }} />
-                      </>
-                    ) : (
-                      <Pastille texte={STATUT[b.statut]?.[0] ?? b.statut} couleur={STATUT[b.statut]?.[1] ?? couleurs.texteDoux} />
-                    )}
-                  </View>
-                ))}
-                {invites.map((i) => (
-                  <View key={i.id} style={{ flexDirection: 'row', alignItems: 'center', gap: espace.s, marginTop: 6 }}>
-                    <Texte style={{ flex: 1 }}>{i.prenom} <Texte doux petit>(invité de {i.adherent?.profile?.prenom})</Texte></Texte>
-                    {i.statut === 'prevu' && commence ? (
-                      <>
-                        <Bouton titre="Venu" onPress={() => faire(supabase.from('invites').update({ statut: 'venu' }).eq('id', i.id))} desactive={envoi} style={{ paddingVertical: 4, paddingHorizontal: espace.s }} />
-                        <Bouton titre="Absent" variante="contour" onPress={() => faire(supabase.from('invites').update({ statut: 'absent' }).eq('id', i.id))} desactive={envoi} style={{ paddingVertical: 4, paddingHorizontal: espace.s }} />
-                      </>
-                    ) : (
-                      <Pastille texte={i.statut === 'venu' ? 'Venu' : i.statut === 'absent' ? 'Absent' : 'Invité'} couleur={i.statut === 'venu' ? couleurs.vert : couleurs.jaune} />
-                    )}
-                  </View>
-                ))}
-                {resas.length === 0 && invites.length === 0 ? (
-                  <Pressable onPress={() => faire(supabase.from('slots').delete().eq('id', c.id))} style={{ marginTop: 4 }}>
-                    <Texte doux petit>Aucun inscrit · <Texte petit style={{ color: couleurs.primaireFonce }}>supprimer le créneau</Texte></Texte>
+      {/* Mois : un carré par jour, toucher un jour ouvre la vue Jour */}
+      {d && vue === 'mois' ? (
+        <View>
+          <View style={{ flexDirection: 'row' }}>
+            {JOURS.map((j) => <Text key={j} style={{ flex: 1, textAlign: 'center', fontFamily: polices.gras, color: couleurs.texteDoux, paddingVertical: 4 }}>{j}</Text>)}
+          </View>
+          {Array.from({ length: Math.round((fin.getTime() - debut.getTime()) / (7 * 86400000)) }, (_, s) => (
+            <View key={s} style={{ flexDirection: 'row' }}>
+              {Array.from({ length: 7 }, (_, k) => {
+                const j = plusJours(debut, s * 7 + k);
+                const ici = visibles.filter((c) => paris(c.debut).cle === cleLocale(j));
+                const horsMois = j.getMonth() !== ancre.getMonth();
+                const cap = ici.reduce((x, c) => x + c.capacite, 0);
+                const occ = ici.reduce((x, c) => x + Math.min(pris(c), c.capacite), 0);
+                const t = ici.length ? teinte(occ, cap) : couleurs.bordure;
+                const auj = cleLocale(j) === aujourdhui;
+                return (
+                  <Pressable key={k} onPress={() => { setVue('jour'); setAncre(j); }}
+                    style={{ flex: 1, aspectRatio: 0.8, margin: 2, borderRadius: arrondi.s, padding: 4, opacity: horsMois ? 0.35 : 1,
+                      backgroundColor: ici.length ? t + '22' : couleurs.carte, borderWidth: auj ? 2 : 1, borderColor: auj ? couleurs.primaire : couleurs.bordure }}>
+                    <Text style={{ fontFamily: polices.chiffre, fontSize: 16, color: auj ? couleurs.primaire : couleurs.texte }}>{j.getDate()}</Text>
+                    {ici.length ? (
+                      <View style={{ marginTop: 'auto' }}>
+                        <Text style={{ fontFamily: polices.gras, fontSize: 11, color: couleurs.texte }}>{ici.length} séance{ici.length > 1 ? 's' : ''}</Text>
+                        <Text style={{ fontFamily: polices.chiffre, fontSize: 14, color: t }}>{occ}/{cap}</Text>
+                      </View>
+                    ) : null}
                   </Pressable>
-                ) : null}
-              </View>
-            );
-          })}
-        </Carte>
-      ))}
-      {jours < 28 ? <Bouton titre="Voir plus loin" variante="contour" onPress={() => setJours(jours + 7)} style={{ marginTop: espace.s }} /> : null}
+                );
+              })}
+            </View>
+          ))}
+          <Texte doux petit style={{ textAlign: 'center', marginTop: espace.s }}>Touchez un jour pour l'ouvrir et y ajouter des séances.</Texte>
+        </View>
+      ) : null}
+
+      {d && vue === 'liste' ? (
+        visibles.length === 0 ? <Vide>Aucune séance cette semaine.</Vide> : jours.map((j, k) => {
+          const liste = visibles.filter((c) => paris(c.debut).cle === cleLocale(j));
+          if (!liste.length) return null;
+          return (
+            <View key={k}>
+              <SousTitre>{dateLongue(j)}</SousTitre>
+              {liste.map((c) => <FicheSeance key={c.id} c={c} coachs={d.coachs} envoi={envoi} faire={faire} pris={pris(c)} />)}
+            </View>
+          );
+        })
+      ) : null}
+
+      {d && vue !== 'liste' ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: espace.m, marginVertical: espace.m }}>
+          {[[couleurs.texteDoux, 'vide'], [couleurs.vert, 'places libres'], [couleurs.orange, 'presque plein'], [couleurs.rouge, 'complet']].map(([c, l]) => (
+            <View key={l} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c }} /><Texte doux petit>{l}</Texte>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      {/* Création (case vide ou « + Séance ») et fiche d'une séance : fenêtre par-dessus le planning */}
+      <Modal visible={!!(form && d) || !!selection} transparent animationType="fade" onRequestClose={() => { setForm(null); setChoisi(null); }}>
+        <Pressable onPress={() => { setForm(null); setChoisi(null); }} style={{ flex: 1, backgroundColor: '#000000AA', justifyContent: 'flex-end', alignItems: 'center' }}>
+          <Pressable onPress={() => {}} style={{ width: '100%', maxWidth: largeurMax, maxHeight: '88%' }}>
+            <ScrollView contentContainerStyle={{ padding: espace.m }}>
+              {message ? <Carte accent={message.ok ? couleurs.vert : couleurs.rouge}><Texte>{message.texte}</Texte></Carte> : null}
+              {form && d ? (
+                <Carte accent={couleurs.primaire}>
+                  <Texte gras style={{ fontSize: 17, color: couleurs.titre, marginBottom: espace.s }}>Nouvelle séance</Texte>
+                  <Choix libelle="Activité" valeur={form.activite} onChange={(v) => setForm({ ...form, activite: v })}
+                    options={d.activites.map((a) => [a.id, a.nom] as [string, string])} />
+                  <Choix libelle="Coach" valeur={form.coach} onChange={(v) => setForm({ ...form, coach: v })}
+                    options={d.coachs.map((c) => [c.id, c.prenom] as [string, string])} />
+                  <View style={{ flexDirection: 'row', gap: espace.m }}>
+                    <Champ libelle="Date" placeholder="JJ/MM" valeur={form.date} onChange={(v) => setForm({ ...form, date: v })} style={{ flex: 1 }} />
+                    <Champ libelle="Heure" placeholder="HH:MM" valeur={form.heure} onChange={(v) => setForm({ ...form, heure: v })} style={{ flex: 1 }} />
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: espace.m }}>
+                    <Champ libelle="Places" valeur={form.capacite} onChange={(v) => setForm({ ...form, capacite: v })} clavier="numeric" style={{ flex: 1 }} />
+                    <Champ libelle="Répéter" unite="semaines" valeur={form.semaines} onChange={(v) => setForm({ ...form, semaines: v })} clavier="numeric" style={{ flex: 1 }} />
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: espace.s }}>
+                    <Bouton titre="Créer" onPress={creer} desactive={envoi} style={{ flex: 1 }} />
+                    <Bouton titre="Annuler" variante="contour" onPress={() => setForm(null)} style={{ flex: 1 }} />
+                  </View>
+                </Carte>
+              ) : selection && d ? (
+                <FicheSeance key={selection.id} c={selection} coachs={d.coachs} envoi={envoi} faire={faire} fermer={() => setChoisi(null)} pris={pris(selection)} />
+              ) : null}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </Ecran>
   );
 }
+
+function Puce({ actif, texte, onPress }: { actif: boolean; texte: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={{ paddingHorizontal: espace.m, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: actif ? couleurs.primaire : couleurs.bordure,
+      backgroundColor: actif ? couleurs.primaire : couleurs.carte }}>
+      <Text style={{ fontFamily: polices.gras, fontSize: 13, color: actif ? couleurs.surPrimaire : couleurs.texte }}>{texte}</Text>
+    </Pressable>
+  );
+}
+
+/** Fiche d'une séance : inscrits et pointage, invités, liste d'attente, modification, suppression. */
+function FicheSeance({ c, coachs, envoi, faire, fermer, pris }: {
+  c: any; coachs: any[]; envoi: boolean; pris: number;
+  faire: (p: PromiseLike<{ error: any }>, ok?: string) => void; fermer?: () => void;
+}) {
+  const [edition, setEdition] = useState<{ date: string; heure: string; capacite: string; coach: string } | null>(null);
+  const resas = (c.bookings as any[]).filter((b) => b.statut !== 'annulee');
+  const invites = (c.invites as any[]).filter((i) => i.statut !== 'annule');
+  const attente = (c.liste_attente as any[]).filter((w) => w.statut === 'attente').sort((a, b) => a.cree_le.localeCompare(b.cree_le));
+  const commence = new Date(c.debut).getTime() - Date.now() < 2 * 3600000;   // pointage possible 2 h avant
+  const t = teinte(pris, c.capacite);
+
+  function enregistrer() {
+    if (!edition) return;
+    const debut = lireDateHeure(edition.date, edition.heure);
+    if (!debut) return;
+    const duree = new Date(c.fin).getTime() - new Date(c.debut).getTime();
+    const deplacee = debut.getTime() !== new Date(c.debut).getTime();
+    faire(supabase.from('slots').update({
+      debut: debut.toISOString(), fin: new Date(debut.getTime() + duree).toISOString(),
+      capacite: Math.max(1, Number(edition.capacite) || 1), coach_id: edition.coach || null,
+    }).eq('id', c.id), 'Séance modifiée.' + (deplacee && resas.some((b) => b.statut === 'reservee') ? ' Les inscrits sont prévenus par e-mail.' : ''));
+    setEdition(null);
+  }
+
+  return (
+    <Carte accent={t}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: espace.s }}>
+        <View style={{ flex: 1 }}>
+          <Texte gras style={{ fontSize: 17, color: couleurs.titre }}>{heure(c.debut)} – {heure(c.fin)} · {c.activity?.nom}</Texte>
+          <Texte doux petit>{dateLongue(c.debut)}{c.coach?.prenom ? ` · avec ${c.coach.prenom}` : ''}</Texte>
+        </View>
+        <Pastille texte={`${pris}/${c.capacite}${pris >= c.capacite ? ' complet' : ''}`} couleur={t} />
+      </View>
+
+      {resas.map((b) => (
+        <View key={b.id} style={{ flexDirection: 'row', alignItems: 'center', gap: espace.s, marginTop: 8 }}>
+          <Pressable style={{ flex: 1 }} onPress={() => router.push({ pathname: '/coach/adherent/[id]', params: { id: b.adherent.id } })}>
+            <Texte>{b.adherent?.profile?.prenom} {b.adherent?.profile?.nom}{b.avantage_id ? ' · offerte' : ''}</Texte>
+          </Pressable>
+          {b.statut === 'reservee' && commence ? (
+            <>
+              <Bouton titre="Présent" onPress={() => faire(supabase.rpc('pointer_coach', { p_booking: b.id, p_present: true }))} desactive={envoi} style={{ paddingVertical: 4, paddingHorizontal: espace.s }} />
+              <Bouton titre="Absent" variante="contour" onPress={() => faire(supabase.rpc('pointer_coach', { p_booking: b.id, p_present: false }))} desactive={envoi} style={{ paddingVertical: 4, paddingHorizontal: espace.s }} />
+            </>
+          ) : (
+            <Pastille texte={STATUT[b.statut]?.[0] ?? b.statut} couleur={STATUT[b.statut]?.[1] ?? couleurs.texteDoux} />
+          )}
+        </View>
+      ))}
+      {invites.map((i) => (
+        <View key={i.id} style={{ flexDirection: 'row', alignItems: 'center', gap: espace.s, marginTop: 8 }}>
+          <Texte style={{ flex: 1 }}>{i.prenom} <Texte doux petit>(invité de {i.adherent?.profile?.prenom})</Texte></Texte>
+          {i.statut === 'prevu' && commence ? (
+            <>
+              <Bouton titre="Venu" onPress={() => faire(supabase.from('invites').update({ statut: 'venu' }).eq('id', i.id))} desactive={envoi} style={{ paddingVertical: 4, paddingHorizontal: espace.s }} />
+              <Bouton titre="Absent" variante="contour" onPress={() => faire(supabase.from('invites').update({ statut: 'absent' }).eq('id', i.id))} desactive={envoi} style={{ paddingVertical: 4, paddingHorizontal: espace.s }} />
+            </>
+          ) : (
+            <Pastille texte={i.statut === 'venu' ? 'Venu' : i.statut === 'absent' ? 'Absent' : 'Invité'} couleur={i.statut === 'venu' ? couleurs.vert : couleurs.jaune} />
+          )}
+        </View>
+      ))}
+      {resas.length === 0 && invites.length === 0 ? <Texte doux petit style={{ marginTop: 6 }}>Aucun inscrit pour l'instant.</Texte> : null}
+
+      {attente.length ? (
+        <View style={{ marginTop: espace.m }}>
+          <Texte petit gras style={{ color: couleurs.orange }}>Liste d'attente ({attente.length})</Texte>
+          {attente.map((w, k) => (
+            <Texte key={w.id} petit doux>{k + 1}. {w.adherent?.profile?.prenom} {w.adherent?.profile?.nom}</Texte>
+          ))}
+          <Texte petit doux style={{ marginTop: 2 }}>Si une place se libère, le premier qui a un carnet valide est inscrit et prévenu par e-mail.</Texte>
+        </View>
+      ) : null}
+
+      {edition ? (
+        <View style={{ marginTop: espace.m }}>
+          <View style={{ flexDirection: 'row', gap: espace.m }}>
+            <Champ libelle="Date" placeholder="JJ/MM" valeur={edition.date} onChange={(v) => setEdition({ ...edition, date: v })} style={{ flex: 1 }} />
+            <Champ libelle="Heure" placeholder="HH:MM" valeur={edition.heure} onChange={(v) => setEdition({ ...edition, heure: v })} style={{ flex: 1 }} />
+            <Champ libelle="Places" valeur={edition.capacite} onChange={(v) => setEdition({ ...edition, capacite: v })} clavier="numeric" style={{ flex: 1 }} />
+          </View>
+          <Choix libelle="Coach" valeur={edition.coach} onChange={(v) => setEdition({ ...edition, coach: v })} options={coachs.map((x) => [x.id, x.prenom] as [string, string])} />
+          <View style={{ flexDirection: 'row', gap: espace.s }}>
+            <Bouton titre="Enregistrer" onPress={enregistrer} desactive={envoi} style={{ flex: 1 }} />
+            <Bouton titre="Annuler" variante="contour" onPress={() => setEdition(null)} style={{ flex: 1 }} />
+          </View>
+        </View>
+      ) : (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: espace.m, marginTop: espace.m }}>
+          {new Date(c.debut).getTime() > Date.now() ? (
+            <Pressable onPress={() => setEdition({
+              date: new Date(c.debut).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', year: 'numeric' }),
+              heure: new Date(c.debut).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }),
+              capacite: String(c.capacite), coach: c.coach_id ?? '' })}>
+              <Texte petit style={{ color: couleurs.primaire }}>Modifier (horaire, places, coach)</Texte>
+            </Pressable>
+          ) : null}
+          {resas.length === 0 && invites.length === 0 ? (
+            <Pressable onPress={() => { faire(supabase.from('slots').delete().eq('id', c.id), 'Séance supprimée.'); fermer?.(); }}>
+              <Texte petit style={{ color: couleurs.rouge }}>Supprimer la séance</Texte>
+            </Pressable>
+          ) : null}
+          {fermer ? <Pressable onPress={fermer}><Texte petit doux>Fermer</Texte></Pressable> : null}
+        </View>
+      )}
+    </Carte>
+  );
+}
+
+const styles = {
+  colonne: { width: 112 },
+  fleche: { padding: 8, borderRadius: 999, borderWidth: 1, borderColor: couleurs.bordure, backgroundColor: couleurs.carte },
+} as const;

@@ -18,6 +18,47 @@ type Ligne = { id: string; libelle: string; initiales: string | null; nom: strin
 export default function FichierClients() {
   const [recherche, setRecherche] = useState('');
   const [filtre, setFiltre] = useState<'tous' | 'a_completer' | 'fiche'>('tous');
+  // Ligne en cours de modification (ou « nouvelle » pour un client ajouté à la main).
+  const [edition, setEdition] = useState<{ id: string | null; nom: string; initiales: string; montant: string; note: string } | null>(null);
+  const [messageEd, setMessageEd] = useState<string | null>(null);
+
+  async function enregistrer() {
+    if (!edition) return;
+    if (!edition.nom.trim()) return setMessageEd('Le nom est obligatoire.');
+    const montant = Number(edition.montant.replace(',', '.').replace(/\s|€/g, '') || 0);
+    if (Number.isNaN(montant)) return setMessageEd('Montant invalide.');
+    const v = { nom: edition.nom.trim(), initiales: edition.initiales.trim() || null, montant_2025: montant, note: edition.note.trim() || null };
+    const { error } = edition.id
+      ? await supabase.from('fichier_clients').update(v).eq('id', edition.id)
+      : await supabase.from('fichier_clients').insert({ ...v, libelle: v.nom });
+    if (error) return setMessageEd(error.message);
+    setEdition(null); setMessageEd(null); recharger();
+  }
+
+  async function supprimer(id: string) {
+    const { error } = await supabase.from('fichier_clients').delete().eq('id', id);
+    if (error) return setMessageEd(error.message);
+    setEdition(null); recharger();
+  }
+
+  const formulaire = (
+    <Carte accent={couleurs.primaire}>
+      <Champ libelle="Nom *" valeur={edition?.nom ?? ''} onChange={(v) => edition && setEdition({ ...edition, nom: v })} />
+      <Champ libelle="Initiales du coach" valeur={edition?.initiales ?? ''} onChange={(v) => edition && setEdition({ ...edition, initiales: v })} placeholder="ex. PZ, CZ" />
+      <Champ libelle="Montant 2025" unite="€" valeur={edition?.montant ?? ''} onChange={(v) => edition && setEdition({ ...edition, montant: v })} clavier="decimal-pad" />
+      <Champ libelle="Note" valeur={edition?.note ?? ''} onChange={(v) => edition && setEdition({ ...edition, note: v })} placeholder="formule, remarque…" />
+      {messageEd ? <Texte style={{ color: couleurs.rouge, marginBottom: espace.s }}>{messageEd}</Texte> : null}
+      <View style={{ flexDirection: 'row', gap: espace.s }}>
+        <Bouton titre="Enregistrer" onPress={enregistrer} style={{ flex: 1 }} />
+        <Bouton titre="Annuler" variante="contour" onPress={() => { setEdition(null); setMessageEd(null); }} style={{ flex: 1 }} />
+      </View>
+      {edition?.id ? (
+        <Pressable onPress={() => supprimer(edition.id!)} style={{ alignSelf: 'center', marginTop: espace.m }}>
+          <Texte petit style={{ color: couleurs.rouge }}>Supprimer cette ligne</Texte>
+        </Pressable>
+      ) : null}
+    </Carte>
+  );
   const { donnees, erreur, chargement, recharger } = useChargement(async () =>
     (await supabase.from('fichier_clients').select('*').order('montant_2025', { ascending: false }).then(verifier)) as Ligne[], []);
 
@@ -48,8 +89,11 @@ export default function FichierClients() {
               </Pressable>
             ))}
           </View>
+          <Bouton titre="+ Ajouter un client" variante="contour" onPress={() => { setMessageEd(null); setEdition({ id: null, nom: '', initiales: '', montant: '', note: '' }); }}
+            style={{ marginBottom: espace.m }} />
+          {edition && !edition.id ? formulaire : null}
           {liste.length === 0 ? <Vide>Aucun client.</Vide> : null}
-          {liste.map((l) => (
+          {liste.map((l) => edition?.id === l.id ? <View key={l.id}>{formulaire}</View> : (
             <Carte key={l.id} style={{ paddingVertical: espace.m }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: espace.s }}>
                 <View style={{ flex: 1 }}>
@@ -60,6 +104,9 @@ export default function FichierClients() {
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: espace.s }}>
                 {l.adherent_id ? <Pastille texte="Fiche créée" couleur={couleurs.vert} /> : <Pastille texte="À compléter" couleur={couleurs.orange} />}
+                <Pressable onPress={() => { setMessageEd(null); setEdition({ id: l.id, nom: l.nom, initiales: l.initiales ?? '', montant: String(l.montant_2025 ?? '').replace('.', ','), note: l.note ?? '' }); }}>
+                  <Texte petit style={{ color: couleurs.primaire }}>Modifier</Texte>
+                </Pressable>
                 {l.adherent_id ? (
                   <Pressable onPress={() => router.push({ pathname: '/coach/adherent/[id]', params: { id: l.adherent_id! } })}>
                     <Texte petit style={{ color: couleurs.primaire }}>Voir la fiche</Texte>

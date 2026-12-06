@@ -220,7 +220,8 @@ export default function Adherents() {
         </>
       ) : null}
 
-      <Bouton titre="Visite guidée de l'appli" variante="contour" onPress={() => router.push('/visite')} style={{ marginTop: espace.xl }} />
+      <Bouton titre="Guide : où sont les boutons" variante="contour" onPress={() => router.push('/guide')} style={{ marginTop: espace.xl }} />
+      <Bouton titre="Visite guidée de l'appli" variante="contour" onPress={() => router.push('/visite')} style={{ marginTop: espace.s }} />
       <Bouton titre="Se déconnecter" variante="contour" onPress={deconnexion} style={{ marginTop: espace.s }} />
     </Ecran>
   );

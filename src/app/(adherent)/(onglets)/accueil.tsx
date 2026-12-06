@@ -121,6 +121,14 @@ export default function Accueil() {
     <Ecran titre={`Bonjour ${profil?.prenom ?? ''}`} chargement={chargement && !d} erreur={erreur} recharger={recharger}>
       {d ? (
         <>
+          <View style={{ flexDirection: 'row', gap: espace.s, marginBottom: espace.m }}>
+            <Pressable onPress={() => router.push('/mon-profil')} style={{ paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: couleurs.bordure, backgroundColor: couleurs.carte }}>
+              <Texte petit gras>Mon profil</Texte>
+            </Pressable>
+            <Pressable onPress={() => router.push('/guide')} style={{ paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: couleurs.bordure, backgroundColor: couleurs.carte }}>
+              <Texte petit gras>Guide</Texte>
+            </Pressable>
+          </View>
           <CarteNotifications discret />
           <MaJournee adherentId={adherentId} />
 

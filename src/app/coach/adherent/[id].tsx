@@ -79,6 +79,9 @@ export default function FicheAdherent() {
             <Ligne libelle="Fréquence cible" valeur={`${String(d.a.frequence_cible).replace('.', ',')} / semaine`} />
             <Ligne libelle="Entré le" valeur={dateCourte(d.a.date_entree)} />
             <Ligne libelle="Téléphone" valeur={p.telephone ?? '—'} />
+            <Ligne libelle="E-mail" valeur={p.email ?? '—'} />
+            <Ligne libelle="Adresse" valeur={[p.adresse, [p.code_postal, p.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ') || '—'} />
+            {p.contact_urgence ? <Ligne libelle="Urgence" valeur={p.contact_urgence} /> : null}
             <Ligne libelle="Identifiant InBody" valeur={d.a.inbody_id ?? '—'} />
             <Ligne
               libelle="Contre-indications"
@@ -90,6 +93,8 @@ export default function FicheAdherent() {
                 )
               }
             />
+            <Bouton titre="Modifier la fiche" variante="contour" onPress={() => router.push({ pathname: '/coach/modifier-adherent', params: { id } })}
+              style={{ marginTop: espace.m }} />
           </Carte>
 
           <StatutMembre adherentId={id} statut={d.a.statut_membre ?? 'membre'} />

@@ -164,11 +164,21 @@ function ImportClients({ existants, recharger }: { existants: Ligne[]; recharger
 
   async function choisirFichier() {
     setMsg(null);
-    const r = await DocumentPicker.getDocumentAsync({ type: ['text/csv', 'text/comma-separated-values', 'text/plain', 'application/vnd.ms-excel'], copyToCacheDirectory: true });
+    const r = await DocumentPicker.getDocumentAsync({ type: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/csv', 'text/comma-separated-values', 'text/plain', 'application/vnd.ms-excel'], copyToCacheDirectory: true });
     if (r.canceled || !r.assets?.length) return;
     const f = r.assets[0];
-    if (/\.xlsx?$/i.test(f.name)) return setMsg({ ok: false, t: 'Fichier Excel : enregistrez-le d\'abord en CSV (Fichier > Enregistrer sous > CSV), ou copiez-collez les colonnes ci-dessous.' });
-    setTexte(await (await fetch(f.uri)).text());
+    if (/\.xls$/i.test(f.name)) return setMsg({ ok: false, t: 'Ancien format Excel (.xls) : enregistrez-le en .xlsx ou en CSV, ou copiez-collez les colonnes ci-dessous.' });
+    const corps = await (await fetch(f.uri)).blob();
+    if (!/\.xlsx$/i.test(f.name)) return setTexte(await corps.text());
+    try {
+      // Excel : première feuille, chaque ligne remise en colonnes séparées par des tabulations.
+      const { readSheet } = await import('read-excel-file/browser');
+      const lignes = await readSheet(corps);
+      const cellule = (v: unknown) => (v instanceof Date ? v.toLocaleDateString('fr-FR') : v == null ? '' : String(v).replace(/[\t\n]/g, ' '));
+      setTexte(lignes.map((l) => l.map(cellule).join('\t')).join('\n'));
+    } catch (e: any) {
+      setMsg({ ok: false, t: `Lecture du fichier Excel impossible : ${e?.message ?? e}` });
+    }
   }
   async function importer() {
     if (!nouvelles.length) return;
@@ -186,11 +196,11 @@ function ImportClients({ existants, recharger }: { existants: Ligne[]; recharger
     <Carte accent={couleurs.jaune} style={{ marginBottom: espace.m }}>
       <Texte gras>Importer des clients</Texte>
       <Texte doux petit style={{ marginBottom: espace.s }}>
-        Dans Excel, sélectionnez les colonnes Nom, Initiales, Montant et Note (avec leur ligne de titre), copiez, puis collez ici. Ou choisissez un fichier CSV.
+        Choisissez le fichier Excel (.xlsx) ou CSV : colonnes Nom, Initiales, Montant et Note, avec leur ligne de titre. Ou copiez ces colonnes dans Excel et collez-les ici.
         Les noms déjà présents sont ignorés.
       </Texte>
       <ZoneTexte libelle="Lignes copiées depuis Excel" valeur={texte} onChange={setTexte} placeholder={'Nom\tInitiales\tMontant\tNote\nDupont Marie\tPZ\t650\tCarnet 20'} />
-      <Bouton titre="Choisir un fichier CSV" variante="contour" onPress={choisirFichier} style={{ marginBottom: espace.s }} />
+      <Bouton titre="Choisir un fichier Excel ou CSV" variante="contour" onPress={choisirFichier} style={{ marginBottom: espace.s }} />
       {lues.length ? (
         <View style={{ marginBottom: espace.s }}>
           <Texte petit>{lues.length} ligne{lues.length > 1 ? 's' : ''} lue{lues.length > 1 ? 's' : ''} · {nouvelles.length} nouvelle{nouvelles.length > 1 ? 's' : ''} · {lues.length - nouvelles.length} déjà connue{lues.length - nouvelles.length > 1 ? 's' : ''}</Texte>

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pressable } from 'react-native';
 
 import { MontreEtRecords } from '@/components/montre-records';
+import { CarteStrava } from '@/components/strava';
 import { Suivi, useSuivi } from '@/components/suivi';
 import { SyntheseBilans } from '@/components/synthese-bilans';
 import { TableauSuivi } from '@/components/tableau-suivi';
@@ -42,6 +43,7 @@ export default function Progression() {
           {detail ? <Suivi donnees={d} /> : null}
         </>
       ) : null}
+      {adherentId ? <CarteStrava adherentId={adherentId} pour="adherent" /> : null}
       {adherentId ? <MontreEtRecords adherentId={adherentId} /> : null}
     </Ecran>
   );

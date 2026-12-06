@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Defs, G, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { couleurs } from '@/theme';
@@ -96,27 +96,16 @@ export function Motif({ taille = 56 }: { taille?: number }) {
 }
 
 /**
- * Nom de la salle façon fresque : « two » orange, « zap » chocolat,
- * avec les trois barres dorées du logo au-dessus du « o ».
- * [HYPOTHÈSE] rendu typographique en attendant le fichier du logo officiel.
+ * Logo officiel Twozap (fichier fourni par Laurent le 6 déc. 2026, détouré).
+ * `taille` garde l'échelle de l'ancien logo typographique (largeur ≈ 3,6 × taille).
  */
 export function Logo({ taille = 52, sousTitre }: { taille?: number; sousTitre?: string }) {
-  const barre = (l: number, d: number) => (
-    <View style={{ width: taille * l, height: taille * 0.08, backgroundColor: couleurs.jaune, marginLeft: taille * d, marginBottom: taille * 0.04, transform: [{ skewX: '-20deg' }] }} />
-  );
+  // Logo officiel Twozap (coureur + « TWOZAP Sports Coaching »), détouré sur fond transparent.
+  const cote = taille * 3.6;
   return (
     <View style={{ alignItems: 'center' }}>
-      <View style={{ transform: [{ rotate: '-6deg' }] }}>
-        <View style={{ alignSelf: 'center', marginLeft: -taille * 0.2 }}>
-          {barre(0.5, 0)}
-          {barre(0.38, 0.08)}
-          {barre(0.26, 0.16)}
-        </View>
-        <Text style={{ fontSize: taille, lineHeight: taille * 1.05, fontWeight: '900', fontStyle: 'italic', letterSpacing: -1 }}>
-          <Text style={{ color: couleurs.primaire }}>two</Text>
-          <Text style={{ color: couleurs.creme }}>zap</Text>
-        </Text>
-      </View>
+      <Image source={require('../../assets/images/logo-twozap.png')} style={{ width: cote, height: cote * 645 / 654 }} resizeMode="contain"
+        accessibilityLabel="Twozap Sports Coaching" />
       {sousTitre ? (
         <Text style={{ marginTop: 6, color: couleurs.texteDoux, fontSize: 13, fontWeight: '700', letterSpacing: 3, textTransform: 'uppercase' }}>
           {sousTitre}

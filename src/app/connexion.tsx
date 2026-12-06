@@ -2,7 +2,7 @@ import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
-import { Fresque, Logo } from '@/components/fresque';
+import { Logo } from '@/components/fresque';
 import { Bouton, Carte, Ecran, Texte } from '@/components/ui';
 import { DEMO } from '@/config';
 import { useSession } from '@/lib/session';
@@ -29,10 +29,7 @@ export default function Connexion() {
   return (
     <Ecran>
       <View style={styles.entete}>
-        <Fresque hauteur={210} />
-        <View style={styles.bulle}>
-          <Logo taille={50} sousTitre="Coaching sportif" />
-        </View>
+        <Logo taille={62} />
       </View>
       <Texte doux style={{ textAlign: 'center', marginBottom: espace.l }}>Coaching personnalisé · Bordeaux</Texte>
 
@@ -84,16 +81,8 @@ export default function Connexion() {
 }
 
 const styles = StyleSheet.create({
-  // Fresque en bandeau (bords arrondis), logo posé dessus dans une « bulle » crème.
+  // Logo officiel en tête de page.
   entete: { borderRadius: arrondi.l, overflow: 'hidden', marginBottom: espace.m, justifyContent: 'center', alignItems: 'center' },
-  bulle: {
-    position: 'absolute',
-    backgroundColor: couleurs.carte + 'EE',
-    borderRadius: arrondi.l,
-    paddingHorizontal: espace.xl,
-    paddingTop: espace.m,
-    paddingBottom: espace.m,
-  },
   champ: {
     borderWidth: 1,
     borderColor: couleurs.bordure,

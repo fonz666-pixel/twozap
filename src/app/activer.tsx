@@ -33,7 +33,7 @@ export default function Activer() {
   return (
     <Ecran>
       <View style={{ alignItems: 'center', marginVertical: espace.xxl }}>
-        <Logo taille={44} sousTitre="Coaching sportif" />
+        <Logo taille={44} />
       </View>
       {erreur ? (
         <Carte accent={couleurs.rouge}>

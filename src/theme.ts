@@ -5,16 +5,16 @@
  *  - orange et jaune-orangé du mot « two », des éclaboussures et des pastilles ;
  *  - marron chocolat du mot « zap » et des grosses boules ;
  *  - gris béton du mur, bande blanche, crème des bulles, traits noirs.
- * [HYPOTHÈSE] en attendant une charte officielle (codes couleur du logo) des coachs.
+ * Depuis le 6 déc. 2026 : orange, cuivre et chocolat relevés sur le logo officiel (assets/images/logo-twozap.png).
  */
 export const couleurs = {
   // Marque (fresque de la salle)
-  primaire: '#F29A2E',        // orange « two »
-  primaireFonce: '#D8741F',   // orange profond (ombre des lettres)
-  primaireClair: '#3A2413',   // orange très sombre (fond d'un choix sélectionné, en thème sombre)
-  jaune: '#F6B84B',           // jaune-orangé des éclaboussures
-  marron: '#4A2A18',          // chocolat « zap » (boules, logo sur fond clair)
-  marronClair: '#8A5A36',     // marron des boules (reflet)
+  primaire: '#EF771E',        // orange vif du logo (traînées, contour du coureur)
+  primaireFonce: '#C85A12',   // orange profond
+  primaireClair: '#3A1E0E',   // orange très sombre (fond d'un choix sélectionné, en thème sombre)
+  jaune: '#F6AA49',           // orange clair (reflets du logo)
+  marron: '#45200D',          // chocolat (ombres du coureur)
+  marronClair: '#8B461B',     // cuivre du coureur
   creme: '#FCF8F2',           // crème des bulles (bulle du logo, QR code)
   mur: '#2B231E',             // mur de la fresque, version nuit
   // Thème sombre, façon applis de sport haut de gamme (WHOOP, Future…)

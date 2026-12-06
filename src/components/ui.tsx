@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import {
+  Image,
   ActivityIndicator,
   Pressable,
   RefreshControl,
@@ -14,7 +15,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Motif } from '@/components/fresque';
 import { arrondi, couleurs, espace, largeurMax, polices, texte } from '@/theme';
 
 /** Écran défilant, centré sur ordinateur, avec « tirer pour recharger ». */
@@ -39,10 +39,10 @@ export function Ecran({
         contentContainerStyle={styles.contenu}
         refreshControl={recharger ? <RefreshControl refreshing={false} onRefresh={recharger} /> : undefined}>
         {titre ? (
-          // Titre façon fresque : motif (boule, pastille, cible) à droite.
+          // Titre, avec le coureur du logo Twozap à droite.
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Titre style={{ flex: 1 }}>{titre}</Titre>
-            <View style={{ marginTop: -espace.m, marginRight: -espace.s }}><Motif taille={44} /></View>
+            <Image source={require('../../assets/images/coureur-twozap.png')} style={{ width: 72, height: 42 }} resizeMode="contain" accessibilityLabel="Twozap" />
           </View>
         ) : null}
         {sousTitre ? <Texte doux style={{ marginTop: -espace.s, marginBottom: espace.l }}>{sousTitre}</Texte> : null}

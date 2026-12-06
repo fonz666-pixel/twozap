@@ -12,7 +12,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#F29A2E",
+        "backgroundColor": "#110B08",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -23,16 +23,16 @@
       "output": "single",
       "favicon": "./assets/images/favicon.png",
       "name": "Twozap",
-      "themeColor": "#F29A2E"
+      "themeColor": "#110B08"
     },
     "plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#F29A2E",
+          "backgroundColor": "#110B08",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "imageWidth": 200
         }
       ]
     ],

@@ -33,7 +33,7 @@ async function ouvrirPdf(chemin: string) {
 export default function FicheAdherent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { donnees: d, erreur, chargement, recharger } = useChargement(async () => {
-    const [reglages, adherent, achats, bilans, mesures, seances, formes, screening, zones] = await Promise.all([
+    const [reglages, adherent, achats, bilans, mesures, seances, formes, screening, zones, privees, aVenir] = await Promise.all([
       lireReglages(),
       supabase
         .from('adherents')
@@ -44,10 +44,13 @@ export default function FicheAdherent() {
       supabase.from('package_purchases').select('seances_restantes, achete_le').eq('adherent_id', id).then(verifier),
       supabase.from('assessments').select('id, date, type, notes, document_path, categorie').eq('adherent_id', id).order('date').then(verifier),
       supabase.from('measurements').select('assessment_id, type, valeur, unite').eq('adherent_id', id).then(verifier),
-      supabase.from('sessions').select('id, date, intensite, ressenti, note_coach, activity:activities(nom)').eq('adherent_id', id).order('date', { ascending: false }).limit(5).then(verifier),
+      supabase.from('sessions').select('id, date, intensite, ressenti, note_coach, activity:activities(nom)').eq('adherent_id', id).order('date', { ascending: false }).limit(60).then(verifier),
       supabase.from('readiness_checks').select('date, score, commentaire').eq('adherent_id', id).order('date', { ascending: false }).limit(1).then(verifier),
       supabase.from('health_screening').select('id, rempli_le, reponses, precisions, valide_le, consentement_signe').eq('adherent_id', id).order('rempli_le', { ascending: false }).limit(1).then(verifier),
       supabase.from('hr_zones').select('*').eq('adherent_id', id).order('date', { ascending: false }).limit(1).then(verifier),
+      supabase.from('adherent_infos_privees').select('*').eq('adherent_id', id).maybeSingle().then(verifier),
+      supabase.from('bookings').select('id, debut, statut, activity:activities(nom)').eq('adherent_id', id).gte('debut', new Date().toISOString())
+        .neq('statut', 'annulee').order('debut').limit(10).then(verifier),
     ]);
     return {
       reglages,
@@ -59,10 +62,13 @@ export default function FicheAdherent() {
       forme: (formes as any[])[0] ?? null,
       screening: (screening as any[])[0] ?? null,
       zones: (zones as any[])[0] ?? null,
+      privees: (privees ?? null) as any,
+      aVenir: aVenir as any[],
     };
   }, [id]);
   const suivi = useSuivi(id);
   const [historique, setHistorique] = useState(false);
+  const [toutesSeances, setToutesSeances] = useState(false);
 
   const p = d?.a.profile;
   const age = p?.date_naissance ? Math.floor((Date.now() - new Date(p.date_naissance).getTime()) / 31557600000) : null;
@@ -76,9 +82,11 @@ export default function FicheAdherent() {
       chargement={chargement && !d}
       erreur={erreur}
       recharger={recharger}>
-      <Bouton titre="← Retour" variante="contour" onPress={() => router.canGoBack() ? router.back() : router.navigate('/coach')} style={{ marginBottom: espace.l }} />
+      <Bouton titre="← Retour" variante="contour" onPress={() => router.canGoBack() ? router.back() : router.navigate('/coach')} style={{ marginBottom: espace.s }} />
       {d ? (
         <>
+          <Bouton titre="✏️  Modifier la fiche client" onPress={() => router.push({ pathname: '/coach/modifier-adherent', params: { id } })}
+            style={{ marginBottom: espace.l }} />
           <Carte>
             <Ligne libelle="Objectif" valeur={d.a.objectif_principal} />
             <Ligne libelle="Étape de la méthode" valeur={d.a.etape?.nom ?? '—'} />
@@ -88,6 +96,13 @@ export default function FicheAdherent() {
             <Ligne libelle="E-mail" valeur={p.email ?? '—'} />
             <Ligne libelle="Adresse" valeur={[p.adresse, [p.code_postal, p.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ') || '—'} />
             {p.contact_urgence ? <Ligne libelle="Urgence" valeur={p.contact_urgence} /> : null}
+            <Ligne libelle="Né(e) le" valeur={p.date_naissance ? `${new Date(p.date_naissance).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}${age ? ` (${age} ans)` : ''}` : '—'} />
+            {d.a.email_contact && d.a.email_contact !== p.email ? <Ligne libelle="E-mail de contact" valeur={d.a.email_contact} /> : null}
+            <Ligne libelle="Profession" valeur={[d.a.profession, d.a.entreprise].filter(Boolean).join(' · ') || '—'} />
+            <Ligne libelle="Sports" valeur={(d.a.sports ?? []).join(', ') || '—'} />
+            {d.a.niveau_sportif ? <Ligne libelle="Niveau" valeur={NIVEAUX[d.a.niveau_sportif] ?? d.a.niveau_sportif} /> : null}
+            {d.a.disponibilites ? <Ligne libelle="Disponibilités" valeur={d.a.disponibilites} /> : null}
+            <Ligne libelle="Paiement" valeur={d.privees?.mode_paiement ? `${PAIEMENTS[d.privees.mode_paiement] ?? d.privees.mode_paiement}${d.privees.iban ? ` · IBAN …${d.privees.iban.slice(-4)}` : ''}` : '—'} />
             <Ligne libelle="Identifiant InBody" valeur={d.a.inbody_id ?? '—'} />
             <Ligne
               libelle="Contre-indications"
@@ -99,8 +114,7 @@ export default function FicheAdherent() {
                 )
               }
             />
-            <Bouton titre="Modifier la fiche" variante="contour" onPress={() => router.push({ pathname: '/coach/modifier-adherent', params: { id } })}
-              style={{ marginTop: espace.m }} />
+            {d.privees?.notes_coach ? <Texte doux petit style={{ marginTop: espace.s }}>📝 {d.privees.notes_coach}</Texte> : null}
           </Carte>
 
           <StatutMembre adherentId={id} statut={d.a.statut_membre ?? 'membre'} />
@@ -192,13 +206,26 @@ export default function FicheAdherent() {
             </>
           ) : null}
 
-          <SousTitre>Dernières séances</SousTitre>
-          {d.seances.map((s) => (
+          <SousTitre>Séances à venir ({d.aVenir.length})</SousTitre>
+          {d.aVenir.length === 0 ? <Texte doux petit style={{ marginBottom: espace.s }}>Aucune séance réservée.</Texte> : null}
+          {d.aVenir.map((b) => (
+            <Carte key={b.id} style={{ paddingVertical: espace.m }}>
+              <Ligne libelle={`${dateCourte(b.debut)} · ${new Date(b.debut).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`}
+                valeur={b.activity?.nom ?? ''} />
+            </Carte>
+          ))}
+          <SousTitre>Séances faites ({d.seances.length}{d.seances.length >= 60 ? '+' : ''})</SousTitre>
+          {(toutesSeances ? d.seances : d.seances.slice(0, 5)).map((s) => (
             <Carte key={s.id} style={{ paddingVertical: espace.m }}>
               <Ligne libelle={`${dateCourte(s.date)} · ${s.activity?.nom ?? ''}`} valeur={s.intensite ? `${s.intensite}/10` : s.ressenti ?? ''} />
               {s.ressenti ? <Texte doux petit>« {s.ressenti} »{s.note_coach ? ` · ${s.note_coach}` : ''}</Texte> : null}
             </Carte>
           ))}
+
+          {d.seances.length > 5 ? (
+            <Bouton titre={toutesSeances ? 'Voir moins' : `Voir les ${d.seances.length} séances`} variante="contour" onPress={() => setToutesSeances(!toutesSeances)}
+              style={{ marginBottom: espace.m }} />
+          ) : null}
 
           <CarteParcoursCoach adherentId={id} />
           <CarteStrava adherentId={id} pour="coach" />
@@ -208,3 +235,6 @@ export default function FicheAdherent() {
     </Ecran>
   );
 }
+
+const NIVEAUX: Record<string, string> = { debutant: 'Débutant', reprise: 'Reprise', regulier: 'Régulier', confirme: 'Confirmé', competition: 'Compétition' };
+const PAIEMENTS: Record<string, string> = { carte: 'Carte', prelevement: 'Prélèvement', virement: 'Virement', cheque: 'Chèque', especes: 'Espèces' };

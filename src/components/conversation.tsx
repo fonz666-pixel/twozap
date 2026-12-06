@@ -13,9 +13,9 @@ import { arrondi, couleurs, espace, polices } from '@/theme';
  * Fil de messages entre un adhérent et ses coachs (un fil par adhérent).
  * Les messages reçus sont marqués comme lus à l'ouverture. Actualisé toutes les 10 s.
  */
-export function Conversation({ adherentId }: { adherentId: string }) {
+export function Conversation({ adherentId, brouillon }: { adherentId: string; brouillon?: string }) {
   const { profil } = useSession();
-  const [texte, setTexte] = useState('');
+  const [texte, setTexte] = useState(brouillon ?? '');
   const [envoi, setEnvoi] = useState(false);
   const defile = useRef<any>(null);   // ScrollView (type de ref différent selon la plateforme)
   const { donnees: messages, recharger } = useChargement(async () => {

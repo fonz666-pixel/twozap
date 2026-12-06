@@ -10,7 +10,7 @@ import { couleurs, espace, largeurMax, polices } from '@/theme';
 
 /** Conversation du coach avec un adhérent. */
 export default function MessagesCoach() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, texte } = useLocalSearchParams<{ id: string; texte?: string }>();
   const { donnees: a } = useChargement(async () =>
     supabase.from('adherents').select('profile:profiles!adherents_profile_id_fkey(prenom, nom)').eq('id', id).single().then(verifier), [id]);
   const p = (a as any)?.profile;
@@ -21,7 +21,7 @@ export default function MessagesCoach() {
           <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/coach'))}><ChevronLeft size={24} color={couleurs.texte} /></Pressable>
           <Text style={{ fontFamily: polices.titre, fontSize: 24, color: couleurs.titre, textTransform: 'uppercase' }}>{p ? `${p.prenom} ${p.nom}` : 'Messages'}</Text>
         </View>
-        <Conversation adherentId={id} />
+        <Conversation adherentId={id} brouillon={texte} />
       </View>
     </SafeAreaView>
   );

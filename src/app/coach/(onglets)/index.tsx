@@ -1,15 +1,13 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { BarChart3, Building2, CalendarX, ChevronRight, ClipboardList, FileSpreadsheet, MessageCircle, ScanLine, Trophy, UserPlus, UserX } from 'lucide-react-native';
+import { BarChart3, Building2, CalendarX, ChevronRight, ClipboardList, FileSpreadsheet, ListChecks, MessageCircle, ScanLine, Trophy, UserPlus, UserX } from 'lucide-react-native';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { Bouton, Carte, Ecran, Pastille, SousTitre, Texte } from '@/components/ui';
-import { lireReglages, useChargement, verifier } from '@/lib/donnees';
+import { useChargement } from '@/lib/donnees';
 import { useSession } from '@/lib/session';
-import { supabase } from '@/lib/supabase';
-import { calculerAlertes, type Alerte } from '@/metier/alertes';
-import { solde } from '@/metier/carnet';
-import { aujourdhui, jourIso, lundiIso } from '@/metier/programme';
+import { chargerSuiviCoach } from '@/lib/suivi-coach';
+import { type Alerte } from '@/metier/alertes';
 import { arrondi, couleurs, espace, polices } from '@/theme';
 
 type Filtre = 'tous' | 'alertes' | 'a_traiter' | 'performance' | 'bien_etre';
@@ -21,76 +19,7 @@ export default function Adherents() {
   const { profil, deconnexion } = useSession();
   const [filtre, setFiltre] = useState<Filtre>('tous');
 
-  const { donnees, erreur, chargement, recharger } = useChargement(async () => {
-    const septJours = new Date(Date.now() - 7 * 86400000).toISOString();
-    const lundiPrecedent = new Date(Date.parse(lundiIso()) - 7 * 86400000).toISOString().slice(0, 10);
-    const [reglages, adherents, achats, seances, bilans, formes, programmes, entrainements, bilansHebdo, messages, series, parcours] = await Promise.all([
-      lireReglages(),
-      supabase
-        .from('adherents')
-        .select('id, public_cible, objectif_principal, frequence_cible, periodicite_bilan_j, statut, coach_id, profile:profiles!adherents_profile_id_fkey(prenom, nom), etape:methode_etapes(nom)')
-        .then(verifier),
-      supabase.from('package_purchases').select('adherent_id, seances_restantes, achete_le').then(verifier),
-      // Dernière séance, dernier bilan, dernier questionnaire : lus en ordre décroissant, on garde le premier par adhérent.
-      supabase.from('sessions').select('adherent_id, date').order('date', { ascending: false }).then(verifier),
-      supabase.from('assessments').select('adherent_id, date').order('date', { ascending: false }).then(verifier),
-      supabase.from('readiness_checks').select('adherent_id, date, score').order('date', { ascending: false }).then(verifier),
-      // Cahier des charges : programmes, séances faites, bilans hebdo, messages non lus, records de la semaine.
-      supabase.from('programs').select('id, adherent_id, debut, programme_seances(id, semaine, jour)').eq('actif', true).order('debut', { ascending: false }).then(verifier),
-      supabase.from('entrainements').select('adherent_id, programme_seance_id, debut').eq('statut', 'termine').then(verifier),
-      supabase.from('bilans_hebdo').select('adherent_id, vu_le').gte('semaine', lundiPrecedent).then(verifier),
-      supabase.from('messages').select('adherent_id, auteur:profiles(role)').eq('lu', false).then(verifier),
-      supabase.from('series_realisees').select('adherent_id, exercice_id, charge_kg, entrainement:entrainements!inner(debut, statut)').eq('entrainement.statut', 'termine').not('charge_kg', 'is', null).then(verifier),
-      // Parcours (méthode) : étape à jour et ce qui bloque, pour chaque adhérent actif.
-      supabase.rpc('parcours_resume').then((r) => (r.data ?? []) as { adherent_id: string; etape: number; bloque: string | null }[]),
-    ]);
-    // Records battus ces 7 derniers jours (charge supérieure à toutes les précédentes sur l'exercice).
-    const meilleur = new Map<string, number>(); const records = new Map<string, number>();
-    const chrono = (series as any[]).sort((a, b) => a.entrainement.debut.localeCompare(b.entrainement.debut));
-    for (const x of chrono) {
-      const k = `${x.adherent_id}|${x.exercice_id}`, c = Number(x.charge_kg), avant = meilleur.get(k);
-      if (avant !== undefined && c > avant && new Date(x.entrainement.debut).toISOString() >= septJours) records.set(x.adherent_id, (records.get(x.adherent_id) ?? 0) + 1);
-      if (avant === undefined || c > avant) meilleur.set(k, c);
-    }
-    const auj = aujourdhui();
-    const premier = <T extends { adherent_id: string }>(l: T[], id: string) => l.find((x) => x.adherent_id === id) ?? null;
-
-    return (adherents as any[]).map((a) => {
-      const s = solde((achats as any[]).filter((x) => x.adherent_id === a.id));
-      const forme = premier(formes as any[], a.id);
-      const alertes = calculerAlertes(
-        {
-          solde: s,
-          frequenceCible: Number(a.frequence_cible),
-          periodiciteBilanJ: a.periodicite_bilan_j,
-          dernierBilan: premier(bilans as any[], a.id)?.date ?? null,
-          derniereSeance: premier(seances as any[], a.id)?.date ?? null,
-          dernierScoreForme: forme ? { score: forme.score, date: forme.date } : null,
-        },
-        reglages,
-      );
-      // Assiduité : séances du programme dont la date est passée (ou aujourd'hui) et faites.
-      const prog = (programmes as any[]).find((p) => p.adherent_id === a.id && p.programme_seances.length);
-      const prevues = prog ? (prog.programme_seances as any[]).filter((ps) => {
-        const date = new Date(Date.parse(prog.debut) + ((ps.semaine - 1) * 7 + ps.jour - 1) * 86400000).toISOString().slice(0, 10);
-        return date < auj;
-      }) : [];
-      const faitesIds = new Set((entrainements as any[]).filter((e) => e.adherent_id === a.id).map((e) => e.programme_seance_id));
-      const faites = prevues.filter((ps) => faitesIds.has(ps.id)).length;
-      const dernierEffort = [premier(seances as any[], a.id)?.date, ...(entrainements as any[]).filter((e) => e.adherent_id === a.id).map((e) => e.debut)]
-        .filter(Boolean).sort().pop() ?? null;
-      return {
-        ...a, solde: s, alertes,
-        assiduite: prevues.length ? { faites, prevues: prevues.length } : null,
-        manquees: prevues.length - faites,
-        inactif: !dernierEffort || dernierEffort < septJours,
-        bilanEnRetard: jourIso() >= 1 && !(bilansHebdo as any[]).some((b) => b.adherent_id === a.id),
-        nonLus: (messages as any[]).filter((m) => m.adherent_id === a.id && m.auteur?.role === 'adherent').length,
-        records: records.get(a.id) ?? 0,
-        parcours: parcours.find((x) => x.adherent_id === a.id) ?? null,
-      };
-    });
-  }, []);
+  const { donnees, erreur, chargement, recharger } = useChargement(chargerSuiviCoach, []);
 
   const poids = (al: Alerte[]) => al.reduce((n, x) => n + (x.gravite === 'rouge' ? 10 : 1), 0);
   const liste = (donnees ?? [])
@@ -132,11 +61,11 @@ export default function Adherents() {
   ] as const;
 
   const aTraiter = donnees ? ([
-    [MessageCircle, 'Messages non lus', donnees.reduce((n, a) => n + a.nonLus, 0), couleurs.primaire],
-    [ClipboardList, 'Bilans hebdo en retard', donnees.filter((a) => a.bilanEnRetard).length, couleurs.orange],
-    [UserX, 'Inactifs depuis 7 jours', donnees.filter((a) => a.inactif).length, couleurs.rouge],
-    [CalendarX, 'Séances manquées', donnees.reduce((n, a) => n + a.manquees, 0), couleurs.orange],
-    [Trophy, 'Nouveaux records', donnees.reduce((n, a) => n + a.records, 0), couleurs.vert],
+    [MessageCircle, 'Messages non lus', donnees.reduce((n, a) => n + a.nonLus, 0), couleurs.primaire, 'message'],
+    [UserX, 'Inactifs depuis 7 jours', donnees.filter((a) => a.inactif).length, couleurs.rouge, 'inactif'],
+    [ClipboardList, 'Bilans hebdo en retard', donnees.filter((a) => a.bilanEnRetard).length, couleurs.orange, 'bilan_hebdo'],
+    [CalendarX, 'Séances manquées', donnees.reduce((n, a) => n + a.manquees, 0), couleurs.orange, 'manquees'],
+    [Trophy, 'Nouveaux records', donnees.reduce((n, a) => n + a.records, 0), couleurs.vert, 'record'],
   ] as const).filter((x) => x[2] > 0) : [];
 
   return (
@@ -163,15 +92,26 @@ export default function Adherents() {
         <>
           {/* À traiter : seulement ce qui demande une action */}
           <SousTitre>À traiter</SousTitre>
+          <Pressable onPress={() => router.push('/coach/actions')}
+            style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: espace.m, backgroundColor: couleurs.primaire, borderRadius: arrondi.l,
+              padding: espace.l, marginBottom: espace.m }, pressed && { opacity: 0.85 }]}>
+            <ListChecks size={24} color={couleurs.surPrimaire} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: polices.titre, fontSize: 20, color: couleurs.surPrimaire, textTransform: 'uppercase' }}>Mes actions du jour</Text>
+              <Text style={{ fontFamily: polices.moyen, fontSize: 13, color: couleurs.surPrimaire }}>Appeler, relancer, répondre, féliciter : tout est prêt</Text>
+            </View>
+            <ChevronRight size={22} color={couleurs.surPrimaire} />
+          </Pressable>
           {aTraiter.length ? (
             <View style={{ backgroundColor: couleurs.carte, borderRadius: arrondi.l, borderWidth: 1, borderColor: couleurs.bordure, marginBottom: espace.xl, overflow: 'hidden' }}>
-              {aTraiter.map(([Icone, libelle, n, c], i) => (
-                <Pressable key={libelle} onPress={() => setFiltre('a_traiter')}
+              {aTraiter.map(([Icone, libelle, n, c, type], i) => (
+                <Pressable key={libelle} onPress={() => router.push({ pathname: '/coach/actions', params: { type } })}
                   style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: espace.m, paddingVertical: 14, paddingHorizontal: espace.l,
                     borderTopWidth: i ? 1 : 0, borderTopColor: couleurs.bordure }, pressed && { backgroundColor: couleurs.carteHaute }]}>
                   <Icone size={20} color={c} />
                   <Texte style={{ flex: 1 }}>{libelle}</Texte>
                   <Text style={{ fontFamily: polices.chiffre, fontSize: 24, color: c }}>{n}</Text>
+                  <ChevronRight size={18} color={couleurs.texteDoux} />
                 </Pressable>
               ))}
             </View>

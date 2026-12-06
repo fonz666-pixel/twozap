@@ -28,7 +28,7 @@ const PARTIES: { titre: string; sous: string; etapes: Etape[] }[] = [
     { titre: 'Messagerie', texte: 'Le fil de discussion avec l’adhérente, bilans hebdo inclus.', compte: COACH, chemin: 'messages-sophie' },
     { titre: 'Bibliothèque', texte: 'Séances types et exercices (consignes, vidéo), réutilisés dans tous les programmes.', compte: COACH, chemin: '/coach/bibliotheque' },
     { titre: 'Planning et pointage', texte: 'Créneaux (répétés chaque semaine), réservations, présent / absent, invités.', compte: COACH, chemin: '/coach/planning' },
-    { titre: 'QR code de l’accueil', texte: 'À afficher sur la tablette : l’adhérent le scanne en arrivant, sa présence est pointée.', compte: COACH, chemin: '/coach/qr-accueil' },
+    { titre: 'QR code de l’accueil', texte: 'À afficher sur la tablette (bouton « Mode borne ») : l’adhérent le scanne en arrivant, sa présence est pointée.', compte: COACH, chemin: '/coach/qr-accueil' },
     { titre: 'Publications', texte: 'Actualités, promotions et vidéos visibles par les adhérents.', compte: COACH, chemin: '/coach/publications' },
     { titre: 'Projet Mérignac', texte: 'La future salle : versions, plan des zones, surfaces. Réservé aux coachs.', compte: COACH, chemin: '/coach/projet' },
     { titre: 'Fichier clients', texte: 'Les clients 2025 à compléter, création des fiches. Réservé aux coachs.', compte: COACH, chemin: '/coach/fichier-clients' },

@@ -9,7 +9,7 @@ import { couleurs, polices } from '@/theme';
 export function PastilleVisite() {
   const actif = useVisite();
   const chemin = usePathname();
-  if (!actif || chemin === '/visite' || chemin === '/connexion') return null;
+  if (!actif || chemin === '/visite' || chemin === '/connexion' || chemin === '/coach/borne') return null;
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', right: 14, bottom: 96, flexDirection: 'row', alignItems: 'center',
       backgroundColor: couleurs.primaire, borderRadius: 999, shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 10, elevation: 8 }}>

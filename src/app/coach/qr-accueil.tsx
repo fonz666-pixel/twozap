@@ -40,6 +40,10 @@ export default function QrAccueil() {
         </Carte>
       ) : null}
       <View style={{ gap: espace.s }}>
+        <Bouton titre="Mode borne (tablette de l'accueil)" onPress={() => router.push('/coach/borne')} />
+        <Texte petit style={{ color: couleurs.texteDoux }}>
+          Plein écran, toujours allumé : QR code, heure et séances du jour (sans nom d'adhérent). Pour sortir : appui long sur le cadenas en bas à droite, puis mot de passe du coach.
+        </Texte>
         <Bouton titre="Changer le code" variante="contour" onPress={changer} desactive={envoi} />
         <Texte petit style={{ color: couleurs.texteDoux }}>
           À faire si une photo du QR code circule : l'ancien ne marchera plus, il faudra réimprimer celui-ci.

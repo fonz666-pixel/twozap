@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { Bouton, Carte, SousTitre, Texte } from '@/components/ui';
 import { dateLongue, heure } from '@/lib/format';
+import { hmParis, jourParis } from '@/lib/heure-paris';
 import { supabase } from '@/lib/supabase';
 import { arrondi, couleurs, espace, polices } from '@/theme';
 
@@ -11,12 +12,9 @@ export type Seance = { id: string; nom: string; duree_min: number; compte_place:
 
 const PAS = 30 * 60000;
 /** « 9h », « 9h30 » (heure de Paris). */
-const hm = (d: string | Date) => {
-  const [h, m] = new Date(d).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).split(':');
-  return `${Number(h)}h${m === '00' ? '' : m}`;
-};
+const hm = hmParis;
 const libDuree = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}`);
-const jourDe = (d: string | Date) => new Date(d).toLocaleDateString('fr-CA', { timeZone: 'Europe/Paris' });
+const jourDe = jourParis;
 
 function Puce({ actif, desactive, onPress, haut, bas, couleurBas }: {
   actif: boolean; desactive?: boolean; onPress: () => void; haut: string; bas?: string; couleurBas?: string;

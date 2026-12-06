@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { jourParis } from '@/lib/heure-paris';
 
 import { Avantages, type Avantage } from '@/components/avantages';
 import { ReserverHoraire } from '@/components/reserver-horaire';
@@ -66,7 +67,7 @@ export default function Seances() {
   const creneaux = (d?.creneaux ?? []).filter((c) => !activite || c.activity_id === activite);
   const parJour = new Map<string, Creneau[]>();
   for (const c of creneaux) {
-    const j = new Date(c.debut).toLocaleDateString('fr-CA', { timeZone: 'Europe/Paris' });
+    const j = jourParis(c.debut);
     parJour.set(j, [...(parJour.get(j) ?? []), c]);
   }
 

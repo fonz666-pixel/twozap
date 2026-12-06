@@ -40,7 +40,8 @@ export default function Reglages() {
         <>
           <CarteNotifications pour="coach" />
           <JournalEmails />
-          <Bouton titre="Charte graphique (couleurs, polices, logo)" variante="contour" onPress={() => router.push('/coach/charte')} style={{ marginTop: espace.m }} />
+          <Bouton titre="Tarifs : carnets, tests, cartes cadeaux" onPress={() => router.push('/coach/tarifs')} style={{ marginTop: espace.m }} />
+          <Bouton titre="Charte graphique (couleurs, polices, logo)" variante="contour" onPress={() => router.push('/coach/charte')} style={{ marginTop: espace.s }} />
           <ReglagesExpliques reglages={d.reglages} recharger={recharger} />
 
           <SousTitre>Étapes de la méthode</SousTitre>

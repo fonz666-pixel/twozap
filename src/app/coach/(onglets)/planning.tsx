@@ -24,14 +24,24 @@ const HAUTEUR_HEURE = 74;   // hauteur d'une plage d'une heure (grandes cases fa
 
 type Vue = 'jour' | 'semaine' | 'mois' | 'liste';
 
-/** Jour (0 = lundi), heure (7) et clé de date (« 2026-12-07 ») d'un instant, à l'heure de Paris. */
+/** Formats à l'heure de Paris, créés une seule fois (en créer un à chaque appel coûtait plusieurs secondes par affichage). */
+const FMT_PARIS = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Paris', weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+const CACHE_PARIS = new Map<string, { jour: number; h: number; m: string; cle: string }>();
+
+/** Jour (0 = lundi), heure (7), minutes et clé de date (« 2026-12-07 ») d'un instant, à l'heure de Paris (mis en cache). */
 function paris(d: string | Date) {
-  const x = new Date(d);
-  return {
-    jour: JOURS_EN.indexOf(x.toLocaleDateString('en-US', { timeZone: 'Europe/Paris', weekday: 'short' })),
-    h: Number(x.toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', hour12: false }).slice(0, 2)),
-    cle: x.toLocaleDateString('fr-CA', { timeZone: 'Europe/Paris' }),
-  };
+  const k = typeof d === 'string' ? d : d.toISOString();
+  let r = CACHE_PARIS.get(k);
+  if (!r) {
+    const p: Record<string, string> = {};
+    for (const x of FMT_PARIS.formatToParts(new Date(d))) p[x.type] = x.value;
+    r = { jour: JOURS_EN.indexOf(p.weekday), h: Number(p.hour) % 24, m: p.minute, cle: `${p.year}-${p.month}-${p.day}` };
+    if (CACHE_PARIS.size > 20000) CACHE_PARIS.clear();
+    CACHE_PARIS.set(k, r);
+  }
+  return r;
 }
 const cleLocale = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const jjmm = (d: Date) => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -40,10 +50,7 @@ const plusJours = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.g
 const lundiDe = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 
 /** « 9h », « 9h30 » (heure de Paris). */
-const hm = (d: string | Date) => {
-  const [h, m] = new Date(d).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).split(':');
-  return `${Number(h)}h${m === '00' ? '' : m}`;
-};
+const hm = (d: string | Date) => { const p = paris(d); return `${p.h}h${p.m === '00' ? '' : p.m}`; };
 const ouvert = (c: any) => c.activity?.categorie === 'Créneau';
 const chevauche = (x: { debut: string; fin: string }, c: { debut: string; fin: string }) =>
   new Date(x.debut).getTime() < new Date(c.fin).getTime() && new Date(x.fin).getTime() > new Date(c.debut).getTime();
@@ -112,6 +119,12 @@ export default function Planning() {
   const [envoi, setEnvoi] = useState(false);
 
   const visibles = (d?.creneaux ?? []).filter((c) => coach === 'tous' || c.coach_id === coach || c.coach2_id === coach);
+  // Séances rangées par jour et par heure, calculé une fois (et non pour chaque case de la grille).
+  const parCase = new Map<string, any[]>();
+  for (const c of visibles) {
+    const p = paris(c.debut);
+    for (const k of [p.cle, `${p.cle}|${p.h}`]) (parCase.get(k) ?? parCase.set(k, []).get(k)!).push(c);
+  }
   /** Inscrits d'une séance ; pour un créneau ouvert, toutes les réservations à l'heure qui le traversent. */
   const inscrits = (c: any): any[] => (ouvert(c) ? (d?.horaires ?? []).filter((b) => chevauche(b, c)) : c.bookings);
   const pris = (c: any) => inscrits(c).filter((b) => ['reservee', 'honoree'].includes(b.statut) && b.activity?.compte_place !== false).length
@@ -324,7 +337,7 @@ export default function Planning() {
                   <Text style={{ fontFamily: polices.chiffre, fontSize: 15, color: couleurs.texteDoux }}>{h}h</Text>
                 </View>
                 {jours.map((j, k) => {
-                  const ici = visibles.filter((c) => { const p = paris(c.debut); return p.cle === cleLocale(j) && p.h === h; });
+                  const ici = parCase.get(`${cleLocale(j)}|${h}`) ?? [];
                   const passe = new Date(j.getFullYear(), j.getMonth(), j.getDate(), h + 1).getTime() < Date.now();
                   return (
                     <View key={k} style={{ width: colonne, padding: 2, borderLeftWidth: 1, borderLeftColor: couleurs.bordure, gap: 2,
@@ -356,7 +369,7 @@ export default function Planning() {
             <View key={s} style={{ flexDirection: 'row' }}>
               {Array.from({ length: 7 }, (_, k) => {
                 const j = plusJours(debut, s * 7 + k);
-                const ici = visibles.filter((c) => paris(c.debut).cle === cleLocale(j));
+                const ici = parCase.get(cleLocale(j)) ?? [];
                 const horsMois = j.getMonth() !== ancre.getMonth();
                 const cap = ici.reduce((x, c) => x + c.capacite, 0);
                 const occ = ici.reduce((x, c) => x + Math.min(pris(c), c.capacite), 0);
@@ -384,7 +397,7 @@ export default function Planning() {
 
       {d && vue === 'liste' ? (
         visibles.length === 0 ? <Vide>Aucune séance cette semaine.</Vide> : jours.map((j, k) => {
-          const liste = visibles.filter((c) => paris(c.debut).cle === cleLocale(j));
+          const liste = parCase.get(cleLocale(j)) ?? [];
           if (!liste.length) return null;
           return (
             <View key={k}>

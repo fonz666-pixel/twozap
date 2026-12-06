@@ -6,6 +6,7 @@ import { AccesQr } from '@/components/acces-qr';
 import { CarnetCoach } from '@/components/carnet-coach';
 import { QuestionnaireCoach } from '@/components/questionnaire-coach';
 import { MontreEtRecords } from '@/components/montre-records';
+import { CarteParcoursCoach } from '@/components/parcours';
 import { CarteStrava } from '@/components/strava';
 import { ProgrammeAdherent } from '@/components/programme-adherent';
 import { StatutMembre } from '@/components/statut-membre';
@@ -199,6 +200,7 @@ export default function FicheAdherent() {
             </Carte>
           ))}
 
+          <CarteParcoursCoach adherentId={id} />
           <CarteStrava adherentId={id} pour="coach" />
           <MontreEtRecords adherentId={id} />
         </>

@@ -15,6 +15,8 @@ import { arrondi, couleurs, espace, polices } from '@/theme';
 type Filtre = 'tous' | 'alertes' | 'a_traiter' | 'performance' | 'bien_etre';
 
 /** Liste des adhérents avec alertes (les plus urgents en premier). */
+const ETAPES = ['Écoute', 'Analyse', 'Adaptation', 'Évolution'];
+
 export default function Adherents() {
   const { profil, deconnexion } = useSession();
   const [filtre, setFiltre] = useState<Filtre>('tous');
@@ -22,7 +24,7 @@ export default function Adherents() {
   const { donnees, erreur, chargement, recharger } = useChargement(async () => {
     const septJours = new Date(Date.now() - 7 * 86400000).toISOString();
     const lundiPrecedent = new Date(Date.parse(lundiIso()) - 7 * 86400000).toISOString().slice(0, 10);
-    const [reglages, adherents, achats, seances, bilans, formes, programmes, entrainements, bilansHebdo, messages, series] = await Promise.all([
+    const [reglages, adherents, achats, seances, bilans, formes, programmes, entrainements, bilansHebdo, messages, series, parcours] = await Promise.all([
       lireReglages(),
       supabase
         .from('adherents')
@@ -39,6 +41,8 @@ export default function Adherents() {
       supabase.from('bilans_hebdo').select('adherent_id, vu_le').gte('semaine', lundiPrecedent).then(verifier),
       supabase.from('messages').select('adherent_id, auteur:profiles(role)').eq('lu', false).then(verifier),
       supabase.from('series_realisees').select('adherent_id, exercice_id, charge_kg, entrainement:entrainements!inner(debut, statut)').eq('entrainement.statut', 'termine').not('charge_kg', 'is', null).then(verifier),
+      // Parcours (méthode) : étape à jour et ce qui bloque, pour chaque adhérent actif.
+      supabase.rpc('parcours_resume').then((r) => (r.data ?? []) as { adherent_id: string; etape: number; bloque: string | null }[]),
     ]);
     // Records battus ces 7 derniers jours (charge supérieure à toutes les précédentes sur l'exercice).
     const meilleur = new Map<string, number>(); const records = new Map<string, number>();
@@ -83,6 +87,7 @@ export default function Adherents() {
         bilanEnRetard: jourIso() >= 1 && !(bilansHebdo as any[]).some((b) => b.adherent_id === a.id),
         nonLus: (messages as any[]).filter((m) => m.adherent_id === a.id && m.auteur?.role === 'adherent').length,
         records: records.get(a.id) ?? 0,
+        parcours: parcours.find((x) => x.adherent_id === a.id) ?? null,
       };
     });
   }, []);
@@ -207,6 +212,11 @@ export default function Adherents() {
                   ) : (
                     <Texte doux petit numberOfLines={1}>{a.etape?.nom ?? (a.public_cible === 'performance' ? 'Performance' : 'Bien-être')} · {a.solde} séance{a.solde > 1 ? 's' : ''}</Texte>
                   )}
+                  {a.parcours ? (
+                    <Texte petit numberOfLines={1} style={{ color: a.parcours.bloque ? couleurs.jaune : couleurs.vert }}>
+                      {ETAPES[a.parcours.etape - 1]}{a.parcours.bloque ? ` · ${a.parcours.bloque}` : ' · à jour'}
+                    </Texte>
+                  ) : null}
                 </View>
                 {a.nonLus ? (
                   <Pressable onPress={() => router.push({ pathname: '/coach/messages/[id]', params: { id: a.id } })} hitSlop={8}

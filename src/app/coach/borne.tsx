@@ -37,7 +37,7 @@ export default function Borne() {
     const [c, s] = await Promise.all([
       supabase.rpc('code_accueil', { p_nouveau: false }),
       supabase.from('slots')
-        .select('id, debut, fin, capacite, activity:activities(nom), coach:profiles(prenom), bookings(statut), invites(statut)')
+        .select('id, debut, fin, capacite, activity:activities(nom), coach:profiles!slots_coach_id_fkey(prenom), bookings(statut), invites(statut)')
         .gte('fin', depuis.toISOString()).lte('debut', finJour.toISOString()).order('debut').limit(8),
     ]);
     if (!c.error) setCode(c.data as string);

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 
 import { Bouton, Carte, Champ, Choix, Ecran, Pastille, SousTitre, Texte, Vide } from '@/components/ui';
-import { useChargement, verifier } from '@/lib/donnees';
+import { lireReglages, useChargement, verifier } from '@/lib/donnees';
 import { dateLongue, heure } from '@/lib/format';
 import { lireDateHeure } from '@/lib/planning';
 import { useSession } from '@/lib/session';
@@ -38,6 +38,16 @@ const jjmm = (d: Date) => `${String(d.getDate()).padStart(2, '0')}/${String(d.ge
 const jjmmaaaa = (d: Date) => `${jjmm(d)}/${d.getFullYear()}`;
 const plusJours = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const lundiDe = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+
+/** « 9h », « 9h30 » (heure de Paris). */
+const hm = (d: string | Date) => {
+  const [h, m] = new Date(d).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).split(':');
+  return `${Number(h)}h${m === '00' ? '' : m}`;
+};
+const ouvert = (c: any) => c.activity?.categorie === 'Créneau';
+const chevauche = (x: { debut: string; fin: string }, c: { debut: string; fin: string }) =>
+  new Date(x.debut).getTime() < new Date(c.fin).getTime() && new Date(x.fin).getTime() > new Date(c.debut).getTime();
+const ADH = 'adherent:adherents(id, profile:profiles!adherents_profile_id_fkey(prenom, nom))';
 
 /** Couleur de remplissage d'une séance. */
 function teinte(pris: number, cap: number) {
@@ -75,28 +85,65 @@ export default function Planning() {
   const [debut, fin] = periode(vue, ancre);
 
   const { donnees: d, erreur, chargement, recharger } = useChargement(async () => {
-    const [creneaux, activites, coachs] = await Promise.all([
+    const [creneaux, activites, coachs, horaires, attentes, reglages] = await Promise.all([
       supabase
         .from('slots')
-        .select('id, debut, fin, capacite, coach_id, activity:activities(id, nom), coach:profiles(prenom), '
+        .select('id, debut, fin, capacite, coach_id, coach2_id, activity:activities(id, nom, categorie), coach:profiles!slots_coach_id_fkey(prenom), '
+          + 'coach2:profiles!slots_coach2_id_fkey(prenom), '
           + 'bookings(id, statut, avantage_id, adherent:adherents(id, profile:profiles!adherents_profile_id_fkey(prenom, nom))), '
           + 'invites(id, prenom, statut, adherent:adherents(profile:profiles!adherents_profile_id_fkey(prenom))), '
           + 'liste_attente(id, statut, cree_le, adherent:adherents(id, profile:profiles!adherents_profile_id_fkey(prenom, nom)))')
         .gte('debut', debut.toISOString()).lt('debut', fin.toISOString()).order('debut').then(verifier),
-      supabase.from('activities').select('id, nom, duree_min').eq('actif', true).order('ordre').then(verifier),
+      supabase.from('activities').select('id, nom, duree_min, categorie').eq('actif', true).order('ordre').then(verifier),
       supabase.from('profiles').select('id, prenom').in('role', ['coach', 'admin']).order('prenom').then(verifier),
+      // Réservations à l'heure (créneaux ouverts) : elles peuvent couvrir plusieurs créneaux.
+      supabase.from('bookings').select(`id, statut, debut, fin, avantage_id, activity:activities(nom, compte_place), ${ADH}`)
+        .not('debut', 'is', null).neq('statut', 'annulee').gte('debut', debut.toISOString()).lt('debut', fin.toISOString()).order('debut').then(verifier),
+      supabase.from('liste_attente').select(`id, statut, cree_le, debut, fin, activity:activities(nom), ${ADH}`)
+        .not('debut', 'is', null).eq('statut', 'attente').gte('debut', debut.toISOString()).lt('debut', fin.toISOString()).order('cree_le').then(verifier),
+      lireReglages(),
     ]);
-    return { creneaux: creneaux as any[], activites: activites as any[], coachs: coachs as any[] };
+    return { creneaux: creneaux as any[], activites: (activites as any[]).filter((a) => a.categorie !== 'Créneau'), coachs: coachs as any[],
+             horaires: horaires as any[], attentes: attentes as any[], reglages };
   }, [debut.getTime(), fin.getTime()]);
 
   const [form, setForm] = useState<{ activite: string; date: string; heure: string; capacite: string; semaines: string; coach: string } | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; texte: string } | null>(null);
   const [envoi, setEnvoi] = useState(false);
 
-  const visibles = (d?.creneaux ?? []).filter((c) => coach === 'tous' || c.coach_id === coach);
-  const pris = (c: any) => (c.bookings as any[]).filter((b) => ['reservee', 'honoree'].includes(b.statut)).length
+  const visibles = (d?.creneaux ?? []).filter((c) => coach === 'tous' || c.coach_id === coach || c.coach2_id === coach);
+  /** Inscrits d'une séance ; pour un créneau ouvert, toutes les réservations à l'heure qui le traversent. */
+  const inscrits = (c: any): any[] => (ouvert(c) ? (d?.horaires ?? []).filter((b) => chevauche(b, c)) : c.bookings);
+  const pris = (c: any) => inscrits(c).filter((b) => ['reservee', 'honoree'].includes(b.statut) && b.activity?.compte_place !== false).length
     + (c.invites as any[]).filter((i) => ['prevu', 'venu'].includes(i.statut)).length;
-  const attente = (c: any) => (c.liste_attente as any[]).filter((w) => w.statut === 'attente');
+  const attente = (c: any): any[] => (ouvert(c) ? (d?.attentes ?? []).filter((w) => chevauche(w, c)) : (c.liste_attente as any[]).filter((w) => w.statut === 'attente'));
+  const [journee, setJournee] = useState<{ date: string; coach: string; coach2: string; places: string; semaine: string } | null>(null);
+  const placesDefaut = (deux: boolean) => String(Number(d?.reglages?.[deux ? 'places_2_coachs' : 'places_1_coach']) || (deux ? 6 : 4));
+  const ouvrirForm = () => {
+    setChoisi(null); setForm(null); setMessage(null);
+    const j = vue === 'jour' ? ancre : plusJours(new Date(), 1);
+    setJournee({ date: jjmmaaaa(j), coach: coach !== 'tous' ? coach : profil?.id ?? '', coach2: '', places: placesDefaut(false), semaine: 'non' });
+  };
+  async function ouvrirJournees() {
+    if (!journee) return;
+    const m = journee.date.trim().match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/);
+    if (!m) return setMessage({ ok: false, texte: 'Date au format JJ/MM/AAAA.' });
+    const j0 = new Date(Number(m[3] ?? new Date().getFullYear()), Number(m[2]) - 1, Number(m[1]));
+    const jours = journee.semaine === 'oui'
+      ? Array.from({ length: 6 }, (_, k) => plusJours(lundiDe(j0), k)).filter((x) => cleLocale(x) >= cleLocale(new Date()))
+      : [j0];
+    setEnvoi(true); setMessage(null);
+    let n = 0;
+    for (const x of jours) {
+      const { data, error } = await supabase.rpc('ouvrir_journee', { p_jour: cleLocale(x), p_coach: journee.coach || null,
+        p_coach2: journee.coach2 || null, p_capacite: Math.max(1, Number(journee.places) || 1) });
+      if (error) { setEnvoi(false); return setMessage({ ok: false, texte: error.message }); }
+      n += data as number;
+    }
+    setEnvoi(false); setJournee(null);
+    setMessage({ ok: true, texte: n ? `${n} créneau${n > 1 ? 'x' : ''} d'une heure ouvert${n > 1 ? 's' : ''} à la réservation.` : 'Ces journées étaient déjà ouvertes.' });
+    recharger();
+  }
   const selection = visibles.find((c) => c.id === choisi) ?? null;
 
   const nouvelle = (jour?: Date, h?: number) => {
@@ -162,6 +209,33 @@ export default function Planning() {
   const carteSeance = (c: any, compacte: boolean) => {
     const p = pris(c); const t = teinte(p, c.capacite); const att = attente(c).length;
     const passe = new Date(c.fin).getTime() < Date.now();
+    if (ouvert(c)) {
+      const liste = inscrits(c).filter((b) => b.statut !== 'annulee');
+      const reste = Math.max(0, c.capacite - p);
+      return (
+        <Pressable key={c.id} onPress={() => { setForm(null); setChoisi(c.id); }}
+          style={{ flex: 1, borderRadius: arrondi.s, padding: 6, borderWidth: 1.5, opacity: passe ? 0.55 : 1, borderLeftWidth: 4,
+            borderColor: choisi === c.id ? couleurs.primaire : t, backgroundColor: t + '1A' }}>
+          <Text numberOfLines={1} style={{ fontFamily: polices.gras, fontSize: 12, color: couleurs.texte }}>
+            {hm(c.debut)}–{hm(c.fin)}{compacte ? '' : `  ·  ${[c.coach?.prenom, c.coach2?.prenom].filter(Boolean).join(' + ')}`}
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 3, marginVertical: 4 }}>
+            {Array.from({ length: c.capacite }, (_, k) => (
+              <View key={k} style={{ width: compacte ? 9 : 14, height: compacte ? 9 : 14, borderRadius: 3,
+                backgroundColor: k < p ? t : 'transparent', borderWidth: 1.5, borderColor: k < p ? t : couleurs.texteDoux }} />
+            ))}
+          </View>
+          <Text style={{ fontFamily: polices.gras, fontSize: compacte ? 11 : 13, color: t === couleurs.texteDoux ? couleurs.vert : t }}>
+            {reste ? `${reste} place${reste > 1 ? 's' : ''} libre${reste > 1 ? 's' : ''}` : 'complet'}{att ? ` · ${att} en attente` : ''}
+          </Text>
+          {!compacte ? liste.map((b) => (
+            <Text key={b.id} numberOfLines={1} style={{ fontFamily: polices.texte, fontSize: 12, color: couleurs.texte, marginTop: 2 }}>
+              {b.adherent?.profile?.prenom} {b.adherent?.profile?.nom?.[0] ?? ''}. · {b.activity?.nom} <Text style={{ color: couleurs.texteDoux }}>{hm(b.debut)}–{hm(b.fin)}</Text>
+            </Text>
+          )) : null}
+        </Pressable>
+      );
+    }
     return (
       <Pressable key={c.id} onPress={() => { setForm(null); setChoisi(c.id); }}
         style={{ flex: 1, borderRadius: arrondi.s, padding: 6, borderWidth: 1.5, opacity: passe ? 0.55 : 1, borderLeftWidth: 4,
@@ -201,7 +275,8 @@ export default function Planning() {
         {[['tous', 'Tous les coachs'], ...(d?.coachs ?? []).map((c) => [c.id, c.id === profil?.id ? `Moi (${c.prenom})` : c.prenom])].map(([id, l]) => (
           <Puce key={id} actif={coach === id} texte={l} onPress={() => { setCoach(id); setChoisi(null); }} />
         ))}
-        <Puce actif={false} texte="+ Séance" onPress={() => nouvelle()} />
+        <Puce actif={false} texte="Ouvrir des journées" onPress={ouvrirForm} />
+        <Puce actif={false} texte="+ Cours" onPress={() => nouvelle()} />
         <Puce actif={false} texte="Semaine type" onPress={() => router.push('/coach/semaine-type')} />
         <Puce actif={false} texte="QR de l'accueil" onPress={() => router.push('/coach/qr-accueil')} />
       </ScrollView>
@@ -297,7 +372,7 @@ export default function Planning() {
           return (
             <View key={k}>
               <SousTitre>{dateLongue(j)}</SousTitre>
-              {liste.map((c) => <FicheSeance key={c.id} c={c} coachs={d.coachs} envoi={envoi} faire={faire} pris={pris(c)} />)}
+              {liste.map((c) => <FicheSeance key={c.id} c={c} coachs={d.coachs} envoi={envoi} faire={faire} pris={pris(c)} inscrits={inscrits(c)} enAttente={attente(c)} />)}
             </View>
           );
         })
@@ -314,14 +389,38 @@ export default function Planning() {
       ) : null}
 
       {/* Création (case vide ou « + Séance ») et fiche d'une séance : fenêtre par-dessus le planning */}
-      <Modal visible={!!(form && d) || !!selection} transparent animationType="fade" onRequestClose={() => { setForm(null); setChoisi(null); }}>
-        <Pressable onPress={() => { setForm(null); setChoisi(null); }} style={{ flex: 1, backgroundColor: '#000000AA', justifyContent: 'flex-end', alignItems: 'center' }}>
+      <Modal visible={!!(form && d) || !!selection || !!journee} transparent animationType="fade" onRequestClose={() => { setForm(null); setChoisi(null); setJournee(null); }}>
+        <Pressable onPress={() => { setForm(null); setChoisi(null); setJournee(null); }} style={{ flex: 1, backgroundColor: '#000000AA', justifyContent: 'flex-end', alignItems: 'center' }}>
           <Pressable onPress={() => {}} style={{ width: '100%', maxWidth: largeurMax, maxHeight: '88%' }}>
             <ScrollView contentContainerStyle={{ padding: espace.m }}>
               {message ? <Carte accent={message.ok ? couleurs.vert : couleurs.rouge}><Texte>{message.texte}</Texte></Carte> : null}
-              {form && d ? (
+              {journee && d ? (
                 <Carte accent={couleurs.primaire}>
-                  <Texte gras style={{ fontSize: 17, color: couleurs.titre, marginBottom: espace.s }}>Nouvelle séance</Texte>
+                  <Texte gras style={{ fontSize: 17, color: couleurs.titre }}>Ouvrir des journées à la réservation</Texte>
+                  <Texte doux petit style={{ marginBottom: espace.m }}>
+                    Un créneau par heure, de {d.reglages?.heure_ouverture ?? '07:30'} à {d.reglages?.heure_fermeture ?? '19:00'}. Les adhérents choisissent ensuite
+                    leur heure, leur durée et leur séance. La cryo ne prend pas de place.
+                  </Texte>
+                  <Champ libelle="Jour" placeholder="JJ/MM/AAAA" valeur={journee.date} onChange={(v) => setJournee({ ...journee, date: v })} />
+                  <Choix libelle="Toute la semaine (lundi au samedi)" valeur={journee.semaine} onChange={(v) => setJournee({ ...journee, semaine: v })}
+                    options={[['non', 'Ce jour seulement'], ['oui', 'Toute la semaine']]} />
+                  <Choix libelle="Coach" valeur={journee.coach} onChange={(v) => setJournee({ ...journee, coach: v })}
+                    options={d.coachs.map((c) => [c.id, c.prenom] as [string, string])} />
+                  <Choix libelle="Deuxième coach" valeur={journee.coach2}
+                    onChange={(v) => setJournee({ ...journee, coach2: v, places: placesDefaut(!!v) })}
+                    options={[['', 'Aucun'], ...d.coachs.filter((c) => c.id !== journee.coach).map((c) => [c.id, c.prenom] as [string, string])]} />
+                  <Champ libelle="Places par heure" valeur={journee.places} onChange={(v) => setJournee({ ...journee, places: v })} clavier="numeric" />
+                  <Texte doux petit style={{ marginBottom: espace.m }}>
+                    Par défaut {placesDefaut(false)} avec un coach, {placesDefaut(true)} à deux (Réglages). Chaque heure reste modifiable ensuite dans le planning.
+                  </Texte>
+                  <View style={{ flexDirection: 'row', gap: espace.s }}>
+                    <Bouton titre={envoi ? 'Ouverture…' : 'Ouvrir'} onPress={ouvrirJournees} desactive={envoi} style={{ flex: 1 }} />
+                    <Bouton titre="Annuler" variante="contour" onPress={() => setJournee(null)} style={{ flex: 1 }} />
+                  </View>
+                </Carte>
+              ) : form && d ? (
+                <Carte accent={couleurs.primaire}>
+                  <Texte gras style={{ fontSize: 17, color: couleurs.titre, marginBottom: espace.s }}>Nouveau cours à horaire fixe</Texte>
                   <Choix libelle="Activité" valeur={form.activite} onChange={(v) => setForm({ ...form, activite: v })}
                     options={d.activites.map((a) => [a.id, a.nom] as [string, string])} />
                   <Choix libelle="Coach" valeur={form.coach} onChange={(v) => setForm({ ...form, coach: v })}
@@ -340,7 +439,8 @@ export default function Planning() {
                   </View>
                 </Carte>
               ) : selection && d ? (
-                <FicheSeance key={selection.id} c={selection} coachs={d.coachs} envoi={envoi} faire={faire} fermer={() => setChoisi(null)} pris={pris(selection)} />
+                <FicheSeance key={selection.id} c={selection} coachs={d.coachs} envoi={envoi} faire={faire} fermer={() => setChoisi(null)} pris={pris(selection)}
+                  inscrits={inscrits(selection)} enAttente={attente(selection)} />
               ) : null}
             </ScrollView>
           </Pressable>
@@ -360,14 +460,15 @@ function Puce({ actif, texte, onPress }: { actif: boolean; texte: string; onPres
 }
 
 /** Fiche d'une séance : inscrits et pointage, invités, liste d'attente, modification, suppression. */
-function FicheSeance({ c, coachs, envoi, faire, fermer, pris }: {
-  c: any; coachs: any[]; envoi: boolean; pris: number;
+function FicheSeance({ c, coachs, envoi, faire, fermer, pris, inscrits, enAttente }: {
+  c: any; coachs: any[]; envoi: boolean; pris: number; inscrits: any[]; enAttente: any[];
   faire: (p: PromiseLike<{ error: any }>, ok?: string) => void; fermer?: () => void;
 }) {
-  const [edition, setEdition] = useState<{ date: string; heure: string; capacite: string; coach: string } | null>(null);
-  const resas = (c.bookings as any[]).filter((b) => b.statut !== 'annulee');
+  const [edition, setEdition] = useState<{ date: string; heure: string; capacite: string; coach: string; coach2: string } | null>(null);
+  const resas = inscrits.filter((b) => b.statut !== 'annulee').sort((a, b) => (a.debut ?? '').localeCompare(b.debut ?? ''));
   const invites = (c.invites as any[]).filter((i) => i.statut !== 'annule');
-  const attente = (c.liste_attente as any[]).filter((w) => w.statut === 'attente').sort((a, b) => a.cree_le.localeCompare(b.cree_le));
+  const attente = [...enAttente].sort((a, b) => a.cree_le.localeCompare(b.cree_le));
+  const estOuvert = ouvert(c);
   const commence = new Date(c.debut).getTime() - Date.now() < 2 * 3600000;   // pointage possible 2 h avant
   const t = teinte(pris, c.capacite);
 
@@ -379,7 +480,7 @@ function FicheSeance({ c, coachs, envoi, faire, fermer, pris }: {
     const deplacee = debut.getTime() !== new Date(c.debut).getTime();
     faire(supabase.from('slots').update({
       debut: debut.toISOString(), fin: new Date(debut.getTime() + duree).toISOString(),
-      capacite: Math.max(1, Number(edition.capacite) || 1), coach_id: edition.coach || null,
+      capacite: Math.max(1, Number(edition.capacite) || 1), coach_id: edition.coach || null, coach2_id: edition.coach2 || null,
     }).eq('id', c.id), 'Séance modifiée.' + (deplacee && resas.some((b) => b.statut === 'reservee') ? ' Les inscrits sont prévenus par e-mail.' : ''));
     setEdition(null);
   }
@@ -388,16 +489,22 @@ function FicheSeance({ c, coachs, envoi, faire, fermer, pris }: {
     <Carte accent={t}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: espace.s }}>
         <View style={{ flex: 1 }}>
-          <Texte gras style={{ fontSize: 17, color: couleurs.titre }}>{heure(c.debut)} – {heure(c.fin)} · {c.activity?.nom}</Texte>
-          <Texte doux petit>{dateLongue(c.debut)}{c.coach?.prenom ? ` · avec ${c.coach.prenom}` : ''}</Texte>
+          <Texte gras style={{ fontSize: 17, color: couleurs.titre }}>{heure(c.debut)} – {heure(c.fin)} · {estOuvert ? 'Créneau ouvert' : c.activity?.nom}</Texte>
+          <Texte doux petit>{dateLongue(c.debut)}{c.coach?.prenom ? ` · avec ${[c.coach.prenom, c.coach2?.prenom].filter(Boolean).join(' et ')}` : ''}</Texte>
         </View>
         <Pastille texte={`${pris}/${c.capacite}${pris >= c.capacite ? ' complet' : ''}`} couleur={t} />
       </View>
+      {estOuvert ? (
+        <Texte doux petit style={{ marginTop: 4 }}>
+          {Math.max(0, c.capacite - pris)} place{c.capacite - pris > 1 ? 's' : ''} libre{c.capacite - pris > 1 ? 's' : ''} sur {c.capacite}. Chaque adhérent a choisi sa séance et son heure ; la cryo ne compte pas.
+        </Texte>
+      ) : null}
 
       {resas.map((b) => (
         <View key={b.id} style={{ flexDirection: 'row', alignItems: 'center', gap: espace.s, marginTop: 8 }}>
           <Pressable style={{ flex: 1 }} onPress={() => router.push({ pathname: '/coach/adherent/[id]', params: { id: b.adherent.id } })}>
             <Texte>{b.adherent?.profile?.prenom} {b.adherent?.profile?.nom}{b.avantage_id ? ' · offerte' : ''}</Texte>
+            {b.debut ? <Texte doux petit>{b.activity?.nom} · {hm(b.debut)}–{hm(b.fin)}{b.activity?.compte_place === false ? ' · sans place' : ''}</Texte> : null}
           </Pressable>
           {b.statut === 'reservee' && commence ? (
             <>
@@ -428,7 +535,7 @@ function FicheSeance({ c, coachs, envoi, faire, fermer, pris }: {
         <View style={{ marginTop: espace.m }}>
           <Texte petit gras style={{ color: couleurs.orange }}>Liste d'attente ({attente.length})</Texte>
           {attente.map((w, k) => (
-            <Texte key={w.id} petit doux>{k + 1}. {w.adherent?.profile?.prenom} {w.adherent?.profile?.nom}</Texte>
+            <Texte key={w.id} petit doux>{k + 1}. {w.adherent?.profile?.prenom} {w.adherent?.profile?.nom}{w.debut ? ` · ${w.activity?.nom ?? ''} ${hm(w.debut)}–${hm(w.fin)}` : ''}</Texte>
           ))}
           <Texte petit doux style={{ marginTop: 2 }}>Si une place se libère, le premier qui a un carnet valide est inscrit et prévenu par e-mail.</Texte>
         </View>
@@ -442,6 +549,10 @@ function FicheSeance({ c, coachs, envoi, faire, fermer, pris }: {
             <Champ libelle="Places" valeur={edition.capacite} onChange={(v) => setEdition({ ...edition, capacite: v })} clavier="numeric" style={{ flex: 1 }} />
           </View>
           <Choix libelle="Coach" valeur={edition.coach} onChange={(v) => setEdition({ ...edition, coach: v })} options={coachs.map((x) => [x.id, x.prenom] as [string, string])} />
+          {estOuvert ? (
+            <Choix libelle="Deuxième coach" valeur={edition.coach2} onChange={(v) => setEdition({ ...edition, coach2: v })}
+              options={[['', 'Aucun'], ...coachs.filter((x) => x.id !== edition.coach).map((x) => [x.id, x.prenom] as [string, string])]} />
+          ) : null}
           <View style={{ flexDirection: 'row', gap: espace.s }}>
             <Bouton titre="Enregistrer" onPress={enregistrer} desactive={envoi} style={{ flex: 1 }} />
             <Bouton titre="Annuler" variante="contour" onPress={() => setEdition(null)} style={{ flex: 1 }} />
@@ -453,13 +564,13 @@ function FicheSeance({ c, coachs, envoi, faire, fermer, pris }: {
             <Pressable onPress={() => setEdition({
               date: new Date(c.debut).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', year: 'numeric' }),
               heure: new Date(c.debut).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }),
-              capacite: String(c.capacite), coach: c.coach_id ?? '' })}>
-              <Texte petit style={{ color: couleurs.primaire }}>Modifier (horaire, places, coach)</Texte>
+              capacite: String(c.capacite), coach: c.coach_id ?? '', coach2: c.coach2_id ?? '' })}>
+              <Texte petit style={{ color: couleurs.primaire }}>{estOuvert ? 'Modifier (places, coachs)' : 'Modifier (horaire, places, coach)'}</Texte>
             </Pressable>
           ) : null}
           {resas.length === 0 && invites.length === 0 ? (
-            <Pressable onPress={() => { faire(supabase.from('slots').delete().eq('id', c.id), 'Séance supprimée.'); fermer?.(); }}>
-              <Texte petit style={{ color: couleurs.rouge }}>Supprimer la séance</Texte>
+            <Pressable onPress={() => { faire(supabase.from('slots').delete().eq('id', c.id), estOuvert ? 'Créneau fermé.' : 'Séance supprimée.'); fermer?.(); }}>
+              <Texte petit style={{ color: couleurs.rouge }}>{estOuvert ? 'Fermer ce créneau' : 'Supprimer la séance'}</Texte>
             </Pressable>
           ) : null}
           {fermer ? <Pressable onPress={fermer}><Texte petit doux>Fermer</Texte></Pressable> : null}

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Avantages, type Avantage } from '@/components/avantages';
+import { ReserverHoraire } from '@/components/reserver-horaire';
 import { Bouton, Carte, Champ, Chiffre, Ecran, Ligne, Pastille, SousTitre, Texte, Vide } from '@/components/ui';
 import { adresseSite } from '@/config';
 import { useChargement, verifier } from '@/lib/donnees';
@@ -25,7 +26,7 @@ type Creneau = {
 export default function Seances() {
   const { adherentId } = useSession();
   const { donnees: d, erreur, chargement, recharger } = useChargement(async () => {
-    const [resume, historique, creneaux, avantages, statut, invites, sante] = await Promise.all([
+    const [resume, historique, creneaux, avantages, statut, invites, sante, activites] = await Promise.all([
       chargerResumeAdherent(adherentId!),
       supabase.from('sessions').select('id, date, duree_min, intensite, ressenti, activity:activities(nom)')
         .eq('adherent_id', adherentId!).order('date', { ascending: false }).limit(15).then(verifier),
@@ -35,11 +36,16 @@ export default function Seances() {
       supabase.from('invites').select('id, prenom, code, statut, slot:slots!inner(debut, activity:activities(nom))')
         .eq('adherent_id', adherentId!).eq('statut', 'prevu').gte('slot.debut', new Date().toISOString()).then(verifier),
       supabase.from('health_screening').select('valide_le').eq('adherent_id', adherentId!).order('rempli_le', { ascending: false }).limit(1).then(verifier),
+      supabase.from('activities').select('id, nom, duree_min, compte_place, categorie').eq('actif', true).order('ordre').then(verifier),
     ]);
+    const creneau = (activites as any[]).find((a) => a.categorie === 'Créneau')?.id;
     return {
       ...resume,
       historique: historique as any[],
-      creneaux: creneaux as Creneau[],
+      // Créneaux ouverts (réservation à l'heure) et, à part, les cours à horaire fixe s'il y en a.
+      ouverts: (creneaux as Creneau[]).filter((c) => c.activity_id === creneau),
+      creneaux: (creneaux as Creneau[]).filter((c) => c.activity_id !== creneau),
+      seancesChoix: (activites as any[]).filter((a) => a.categorie !== 'Créneau'),
       avantages: avantages as Avantage[],
       statut: (statut as any).statut,
       invites: invites as any[],
@@ -53,6 +59,7 @@ export default function Seances() {
   const [invitation, setInvitation] = useState<{ slot: Creneau; prenom: string; tel: string } | null>(null);
   const [lienInvite, setLienInvite] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
+  const [coursFixes, setCoursFixes] = useState(false);
 
   const invitationDispo = d?.avantages.some((a) => a.type === 'invite' && a.utilises < a.quantite);
   const activites = d ? [...new Map(d.creneaux.map((c) => [c.activity_id, c.activite])).entries()] : [];
@@ -193,7 +200,18 @@ export default function Seances() {
             Annulation gratuite jusqu'à {String(d.reglages.delai_annulation_h ?? 24)} h avant la séance.
           </Texte>
 
-          <SousTitre>Réserver une séance</SousTitre>
+          <ReserverHoraire creneaux={d.ouverts} seances={d.seancesChoix}
+            durees={(Array.isArray(d.reglages.durees_reservation) ? d.reglages.durees_reservation : [30, 45, 60, 90, 120]) as number[]}
+            onFait={(t) => { setMessage({ texte: t, ok: true }); recharger(); }} />
+
+          {d.creneaux.length ? (
+            <Pressable onPress={() => setCoursFixes(!coursFixes)} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <SousTitre>Cours à horaire fixe</SousTitre>
+              <Texte petit gras style={{ color: couleurs.primaire }}>{coursFixes ? 'Replier' : 'Voir'}</Texte>
+            </Pressable>
+          ) : null}
+          {coursFixes ? (
+            <>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: espace.s, marginBottom: espace.m }}>
             {[[null, 'Toutes'] as [string | null, string], ...activites].map(([id, nom]) => (
               <Pressable key={id ?? 'toutes'} onPress={() => setActivite(id)}
@@ -252,7 +270,9 @@ export default function Seances() {
               ))}
             </Carte>
           ))}
-          {parJour.size === 0 ? <Vide>Aucun créneau à venir.</Vide> : null}
+
+            </>
+          ) : null}
 
           <SousTitre>Historique</SousTitre>
           {d.historique.length === 0 ? <Vide>Pas encore de séance.</Vide> : null}

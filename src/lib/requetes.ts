@@ -16,7 +16,7 @@ export async function chargerResumeAdherent(adherentId: string) {
     supabase.from('package_purchases').select('seances_restantes, achete_le, seances_total, package:packages(nom)').eq('adherent_id', adherentId).order('achete_le').then(verifier),
     supabase
       .from('bookings')
-      .select('id, statut, avantage_id, slot:slots!inner(debut, fin, activity:activities(nom, a_apporter))')
+      .select('id, statut, avantage_id, debut, fin, activity:activities(nom, a_apporter), slot:slots!inner(debut, fin, activity:activities(nom, a_apporter))')
       .eq('adherent_id', adherentId)
       .eq('statut', 'reservee')
       .gte('slot.debut', maintenant)
@@ -29,7 +29,10 @@ export async function chargerResumeAdherent(adherentId: string) {
   const a = adherent as any;
   const reste = solde(achats as Achat[]);
   const seuils = { seances: Number(reglages.alerte_carnet_seances ?? 2), jours: Number(reglages.alerte_carnet_jours ?? 10) };
-  const resas = (reservations as any[]).sort((x, y) => x.slot.debut.localeCompare(y.slot.debut));
+  // Réservation à l'heure : l'heure et la séance choisies priment sur celles du créneau.
+  const resas = (reservations as any[])
+    .map((r) => ({ ...r, slot: { debut: r.debut ?? r.slot.debut, fin: r.fin ?? r.slot.fin, activity: r.activity ?? r.slot.activity } }))
+    .sort((x, y) => x.slot.debut.localeCompare(y.slot.debut));
 
   return {
     reglages,

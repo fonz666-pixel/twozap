@@ -16,15 +16,20 @@ export function useSuivi(adherentId: string | null | undefined) {
   return useChargement(async () => {
     const [reglages, bilans, mesures, tests] = await Promise.all([
       lireReglages(),
-      supabase.from('assessments').select('id, date, type, notes').eq('adherent_id', adherentId!).order('date').then(verifier),
+      supabase.from('assessments').select('id, date, type, notes, categorie').eq('adherent_id', adherentId!).order('date').then(verifier),
       supabase.from('measurements').select('assessment_id, type, valeur, unite, source').eq('adherent_id', adherentId!).then(verifier),
       supabase.from('fitness_tests').select('assessment_id, test, resultat, unite').eq('adherent_id', adherentId!).then(verifier),
     ]);
+    // Courbes et comparaisons : composition corporelle seulement ; les tests (force, cardio…) vont dans la synthèse.
+    const compo = (bilans as any[]).filter((b) => (b.categorie ?? 'composition') === 'composition');
+    const ids = new Set(compo.map((b) => b.id));
     return {
+      autresBilans: (bilans as any[]).filter((b) => !ids.has(b.id)),
+      toutesMesures: mesures as any[],
       defsMesures: (reglages.mesures_bilan ?? []) as Def[],
       defsTests: (reglages.tests_bilan ?? []) as Def[],
-      bilans: bilans as any[],
-      mesures: mesures as any[],
+      bilans: compo,
+      mesures: (mesures as any[]).filter((m) => ids.has(m.assessment_id)),
       // Les tests sont ramenés au format des mesures pour réutiliser la comparaison et les courbes.
       tests: (tests as any[]).map((t) => ({ assessment_id: t.assessment_id, type: t.test, valeur: t.resultat, unite: t.unite })),
     };

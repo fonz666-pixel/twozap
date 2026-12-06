@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 
 import { AccesQr } from '@/components/acces-qr';
@@ -7,10 +8,11 @@ import { QuestionnaireCoach } from '@/components/questionnaire-coach';
 import { MontreEtRecords } from '@/components/montre-records';
 import { ProgrammeAdherent } from '@/components/programme-adherent';
 import { StatutMembre } from '@/components/statut-membre';
+import { SyntheseBilans } from '@/components/synthese-bilans';
 import { Suivi, useSuivi } from '@/components/suivi';
 import { Bouton, Carte, Chiffre, Ecran, Ligne, Pastille, SousTitre, Texte } from '@/components/ui';
 import { lireReglages, useChargement, verifier } from '@/lib/donnees';
-import { dateCourte, dateLongueAn, LIBELLES_MESURE, nombre } from '@/lib/format';
+import { dateCourte, dateLongueAn, LIBELLES_CATEGORIE, LIBELLES_MESURE, nombre } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import { dateFinCarnet, solde } from '@/metier/carnet';
 import { couleurFeu, feuForme, MENTION_FORME } from '@/metier/forme';
@@ -37,7 +39,7 @@ export default function FicheAdherent() {
         .single()
         .then(verifier),
       supabase.from('package_purchases').select('seances_restantes, achete_le').eq('adherent_id', id).then(verifier),
-      supabase.from('assessments').select('id, date, type, notes, document_path').eq('adherent_id', id).order('date').then(verifier),
+      supabase.from('assessments').select('id, date, type, notes, document_path, categorie').eq('adherent_id', id).order('date').then(verifier),
       supabase.from('measurements').select('assessment_id, type, valeur, unite').eq('adherent_id', id).then(verifier),
       supabase.from('sessions').select('id, date, intensite, ressenti, note_coach, activity:activities(nom)').eq('adherent_id', id).order('date', { ascending: false }).limit(5).then(verifier),
       supabase.from('readiness_checks').select('date, score, commentaire').eq('adherent_id', id).order('date', { ascending: false }).limit(1).then(verifier),
@@ -57,6 +59,7 @@ export default function FicheAdherent() {
     };
   }, [id]);
   const suivi = useSuivi(id);
+  const [historique, setHistorique] = useState(false);
 
   const p = d?.a.profile;
   const age = p?.date_naissance ? Math.floor((Date.now() - new Date(p.date_naissance).getTime()) / 31557600000) : null;
@@ -139,29 +142,36 @@ export default function FicheAdherent() {
           </View>
           <Bouton titre="Importer un InBody (PDF ou CSV)" variante="contour" onPress={() => router.push({ pathname: '/coach/import-inbody', params: { adherent: id } })}
             style={{ marginBottom: espace.m }} />
+          {suivi.donnees ? (
+            <SyntheseBilans adherentId={id} prenom={p.prenom} sexe={p.sexe} coach
+              bilans={[...suivi.donnees.bilans, ...suivi.donnees.autresBilans]} mesures={suivi.donnees.toutesMesures} />
+          ) : null}
           {suivi.donnees && suivi.donnees.bilans.length ? <Suivi donnees={suivi.donnees} /> : null}
-          <SousTitre>Historique</SousTitre>
-          {d.bilans.slice().reverse().map((b) => (
-            <Carte key={b.id} style={{ paddingVertical: espace.m }}>
-              <Texte gras>
-                {dateLongueAn(b.date)} · {b.type}
-              </Texte>
-              <Texte doux petit>
-                {MESURES_FICHE.map((t) => {
-                  const m = val(b.id, t);
-                  return m ? `${LIBELLES_MESURE[t]} ${nombre(Number(m.valeur))} ${m.unite}` : null;
-                })
-                  .filter(Boolean)
-                  .join(' · ')}
-              </Texte>
-              {b.notes ? <Texte doux petit style={{ fontStyle: 'italic' }}>{b.notes}</Texte> : null}
-              {b.document_path ? (
-                <Pressable onPress={() => ouvrirPdf(b.document_path)} style={{ marginTop: 4 }}>
-                  <Texte petit gras style={{ color: couleurs.primaire }}>Voir le compte rendu InBody (PDF)</Texte>
-                </Pressable>
-              ) : null}
-            </Carte>
-          ))}
+          <Pressable onPress={() => setHistorique(!historique)} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <SousTitre>Historique ({d.bilans.length})</SousTitre>
+            <Texte petit gras style={{ color: couleurs.primaire }}>{historique ? 'Replier' : 'Tout voir'}</Texte>
+          </Pressable>
+          {historique ? d.bilans.slice().reverse().map((b) => {
+            const compo = (b.categorie ?? 'composition') === 'composition';
+            const lignes = compo
+              ? MESURES_FICHE.map((t) => ({ t, m: val(b.id, t) })).filter((x) => x.m)
+              : d.mesures.filter((m) => m.assessment_id === b.id).map((m) => ({ t: m.type, m }));
+            return (
+              <Carte key={b.id} style={{ paddingVertical: espace.m }}>
+                <Texte gras>{dateLongueAn(b.date)}</Texte>
+                <Texte doux petit style={{ color: couleurs.primaire }}>{LIBELLES_CATEGORIE[b.categorie ?? 'composition']}</Texte>
+                <Texte doux petit>
+                  {lignes.map(({ t, m }) => `${LIBELLES_MESURE[t] ?? t} ${nombre(Number(m!.valeur))} ${m!.unite ?? ''}`.trim()).join(' · ')}
+                </Texte>
+                {b.notes ? <Texte doux petit style={{ fontStyle: 'italic' }}>{b.notes}</Texte> : null}
+                {b.document_path ? (
+                  <Pressable onPress={() => ouvrirPdf(b.document_path)} style={{ marginTop: 4 }}>
+                    <Texte petit gras style={{ color: couleurs.primaire }}>Voir le compte rendu (PDF)</Texte>
+                  </Pressable>
+                ) : null}
+              </Carte>
+            );
+          }) : null}
 
           {d.zones ? (
             <>

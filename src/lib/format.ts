@@ -60,6 +60,35 @@ export const LIBELLES_MESURE: Record<string, string> = {
   gras_tronc: 'Graisse tronc',
   gras_jambe_droite: 'Graisse jambe droite',
   gras_jambe_gauche: 'Graisse jambe gauche',
+  // Tests de force et de puissance
+  prehension_gauche: 'Préhension main gauche',
+  prehension_droite: 'Préhension main droite',
+  prehension_asymetrie: 'Asymétrie de préhension',
+  pompes_reps: 'Pompes',
+  pompes_force_max: 'Pompes, force max',
+  squats_reps: 'Squats',
+  squats_force_max: 'Squats, force max',
+  squat_jump_hauteur: 'Squat jump, hauteur',
+  squat_jump_puissance: 'Squat jump, puissance',
+  // Cardio (VO2)
+  vo2_pic: 'VO2 pic',
+  puissance_max: 'Puissance max',
+  fc_max_atteinte: 'FC max atteinte',
+  seuil1_fc: 'Seuil 1 (FC)',
+  seuil2_fc: 'Seuil 2 (FC)',
+  seuil1_puissance: 'Seuil 1 (puissance)',
+  seuil2_puissance: 'Seuil 2 (puissance)',
+  // Métabolisme
+  depense_repos: 'Dépense au repos',
+  depense_repos_pct: 'Dépense au repos / prédite',
+  quotient_respiratoire: 'Quotient respiratoire',
+};
+
+export const LIBELLES_CATEGORIE: Record<string, string> = {
+  composition: 'Composition corporelle (InBody)',
+  force: 'Force et puissance',
+  cardio: 'Cardio (VO2)',
+  metabolisme: 'Métabolisme de repos',
 };
 
 export const LIBELLES_TEST: Record<string, string> = {

@@ -11,6 +11,7 @@ export type Profil = {
   prenom: string | null;
   nom: string | null;
   email: string | null;
+  sexe?: string | null;
 };
 
 type Etat = {
@@ -49,7 +50,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
       const uid = session.user.id;
       const [{ data: p }, { data: a }] = await Promise.all([
-        supabase.from('profiles').select('id, role, prenom, nom, email').eq('id', uid).single(),
+        supabase.from('profiles').select('id, role, prenom, nom, email, sexe').eq('id', uid).single(),
         supabase.from('adherents').select('id').eq('profile_id', uid).maybeSingle(),
       ]);
       if (annule) return;

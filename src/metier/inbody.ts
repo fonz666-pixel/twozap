@@ -22,7 +22,34 @@ export type LigneImport = {
   adherentId: string | null;
   rapprochement: 'identifiant' | 'nom' | 'manuel' | 'aucun';
   probleme: string | null;
+  /** Import PDF : fichier d'origine (gardé avec le bilan) et origine de la ligne. */
+  pdf?: { uri: string; nom: string } | null;
+  note?: string;
 };
+
+/** Résultat renvoyé par la fonction serveur « inbody-pdf ». */
+export type RapportPdf = {
+  inbodyId: string | null; tailleCm: number | null; age: number | null; dateTest: string | null;
+  mesures: Record<string, number>; historique: { date: string; mesures: Record<string, number> }[];
+  version: string | null; manquants: string[];
+};
+
+/** Lignes d'import tirées d'un compte rendu PDF : le test du jour, puis les tests précédents repris en historique. */
+export function lignesDepuisPdf(r: RapportPdf, fichier: { uri: string; nom: string }, adherents: AdherentConnu[], depart: number, adherentParDefaut?: string | null): LigneImport[] {
+  const parId = r.inbodyId ? adherents.find((a) => a.inbody_id?.toLowerCase() === r.inbodyId!.toLowerCase()) : undefined;
+  const adherentId = parId?.id ?? adherentParDefaut ?? null;
+  const rapprochement: LigneImport['rapprochement'] = parId ? 'identifiant' : adherentId ? 'manuel' : 'aucun';
+  const principale: LigneImport = {
+    numero: depart, inbodyId: r.inbodyId, nom: fichier.nom, naissance: null, dateTest: r.dateTest ? lireDate(r.dateTest) : null,
+    mesures: r.mesures, adherentId, rapprochement, pdf: fichier, note: 'Import PDF InBody',
+    probleme: !r.dateTest ? 'Date du test illisible' : !Object.keys(r.mesures).length ? 'Aucune mesure reconnue' : null,
+  };
+  const anciennes = r.historique.map((h, i): LigneImport => ({
+    numero: depart + i + 1, inbodyId: r.inbodyId, nom: `${fichier.nom} (historique)`, naissance: null, dateTest: lireDate(h.date),
+    mesures: h.mesures, adherentId, rapprochement, pdf: null, note: 'Historique repris d\'un rapport InBody', probleme: null,
+  }));
+  return [principale, ...anciennes];
+}
 
 /** Découpe une ligne CSV en tenant compte des guillemets. */
 function decouper(ligne: string, sep: string): string[] {

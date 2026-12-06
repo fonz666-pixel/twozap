@@ -55,11 +55,18 @@ function Puce({ actif, libelle, onPress }: { actif: boolean; libelle: string; on
  * Bloc « progression » : courbe de la mesure choisie, puis comparaison
  * d'un bilan avec le précédent et avec le bilan initial (flèches pour changer de bilan).
  */
+const PRINCIPALES = ['score_inbody', 'poids', 'masse_grasse_pct', 'masse_grasse', 'masse_musculaire', 'eau', 'imc',
+  'graisse_viscerale', 'niveau_graisse_viscerale', 'metabolisme_base', 'tour_taille', 'fc_repos', 'vo2max', 'vma', 'gainage', 'souplesse'];
+
 export function Suivi({ donnees: d }: { donnees: NonNullable<ReturnType<typeof useSuivi>['donnees']> }) {
   const tous = [...d.mesures, ...d.tests];
   const defs = [...d.defsMesures.map((x) => ({ cle: x.type!, ...x })), ...d.defsTests.map((x) => ({ cle: x.test!, ...x }))]
     .filter((x) => tous.some((m) => m.type === x.cle));
   const [choix, setChoix] = useState<string>(defs[0]?.cle ?? 'poids');
+  // Mesures principales d'abord ; le détail (segments, contrôles du rapport InBody…) sur demande.
+  const [tout, setTout] = useState(false);
+  const principales = defs.filter((x) => PRINCIPALES.includes(x.cle));
+  const visibles = tout || principales.length === 0 ? defs : principales;
   // null = le dernier bilan (suit les nouveaux bilans ajoutés pendant que l'écran est ouvert).
   const [indice, setIndice] = useState<number | null>(null);
 
@@ -69,14 +76,17 @@ export function Suivi({ donnees: d }: { donnees: NonNullable<ReturnType<typeof u
   const points = serie(d.bilans, tous, choix);
   const n = Math.min(Math.max(indice ?? d.bilans.length - 1, 0), d.bilans.length - 1);
   const bilan = d.bilans[n];
-  const lignes = comparer(d.bilans, tous, n, defs.map((x) => x.cle));
+  const lignes = comparer(d.bilans, tous, n, visibles.map((x) => x.cle));
 
   return (
     <>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: espace.s, marginBottom: espace.m }}>
-        {defs.map((x) => (
+        {visibles.map((x) => (
           <Puce key={x.cle} actif={x.cle === choix} libelle={x.libelle} onPress={() => setChoix(x.cle)} />
         ))}
+        {defs.length > principales.length && principales.length ? (
+          <Puce actif={false} libelle={tout ? 'Moins de mesures' : `+ ${defs.length - principales.length} mesures détaillées`} onPress={() => setTout(!tout)} />
+        ) : null}
       </View>
       <Carte>
         <Texte gras>{def?.libelle}</Texte>

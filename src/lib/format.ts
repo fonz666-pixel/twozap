@@ -16,6 +16,10 @@ export const dateCourte = (d: string | Date) =>
 export const dateLongue = (d: string | Date) =>
   new Date(d).toLocaleDateString('fr-FR', { timeZone: FUSEAU, weekday: 'long', day: 'numeric', month: 'long' });
 
+/** Avec l'année (bilans, historiques sur plusieurs années). */
+export const dateLongueAn = (d: string | Date) =>
+  new Date(d).toLocaleDateString('fr-FR', { timeZone: FUSEAU, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
 export const heure = (d: string | Date) =>
   new Date(d).toLocaleTimeString('fr-FR', { timeZone: FUSEAU, hour: '2-digit', minute: '2-digit' }).replace(':', ' h ');
 
@@ -36,6 +40,26 @@ export const LIBELLES_MESURE: Record<string, string> = {
   metabolisme_base: 'Métabolisme de base',
   tour_taille: 'Tour de taille',
   fc_repos: 'FC de repos',
+  proteines: 'Protéines',
+  mineraux: 'Minéraux',
+  score_inbody: 'Score InBody',
+  poids_cible: 'Poids cible',
+  controle_poids: 'Contrôle du poids',
+  controle_graisse: 'Contrôle de la graisse',
+  controle_muscle: 'Contrôle du muscle',
+  rapport_taille_hanches: 'Rapport taille-hanches',
+  niveau_graisse_viscerale: 'Graisse viscérale (niveau)',
+  degre_obesite: 'Degré d\'obésité',
+  maigre_bras_droit: 'Maigre bras droit',
+  maigre_bras_gauche: 'Maigre bras gauche',
+  maigre_tronc: 'Maigre tronc',
+  maigre_jambe_droite: 'Maigre jambe droite',
+  maigre_jambe_gauche: 'Maigre jambe gauche',
+  gras_bras_droit: 'Graisse bras droit',
+  gras_bras_gauche: 'Graisse bras gauche',
+  gras_tronc: 'Graisse tronc',
+  gras_jambe_droite: 'Graisse jambe droite',
+  gras_jambe_gauche: 'Graisse jambe gauche',
 };
 
 export const LIBELLES_TEST: Record<string, string> = {

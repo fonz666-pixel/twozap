@@ -1,20 +1,24 @@
 import * as DocumentPicker from 'expo-document-picker';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Bouton, Carte, Ecran, Pastille, SousTitre, Texte } from '@/components/ui';
 import { useChargement, verifier } from '@/lib/donnees';
 import { dateLongue, heure, LIBELLES_MESURE, nombre } from '@/lib/format';
+import { SUPABASE_KEY, SUPABASE_URL } from '@/config';
 import { supabase } from '@/lib/supabase';
-import { analyser, CSV_EXEMPLE, type AdherentConnu, type LigneImport } from '@/metier/inbody';
+import { analyser, CSV_EXEMPLE, lignesDepuisPdf, type AdherentConnu, type LigneImport, type RapportPdf } from '@/metier/inbody';
 import { couleurs, espace } from '@/theme';
 
 /**
- * Import des résultats InBody (fichier CSV exporté par Lookin'Body 120).
- * Étapes : choisir le fichier, vérifier l'aperçu (adhérent reconnu ou à choisir), importer.
+ * Import des résultats InBody : fichier CSV exporté par Lookin'Body 120 (plusieurs adhérents),
+ * ou comptes rendus PDF (un par test, plusieurs à la fois). Le PDF d'origine est gardé avec le bilan.
+ * Ouvert depuis la fiche d'un adhérent (?adherent=…), les résultats non reconnus lui sont rattachés.
+ * Étapes : choisir le ou les fichiers, vérifier l'aperçu (adhérent reconnu ou à choisir), importer.
  */
 export default function ImportInbody() {
+  const { adherent: adherentParDefaut } = useLocalSearchParams<{ adherent?: string }>();
   const { donnees: base, erreur: erreurChargement, chargement } = useChargement(async () => {
     const [carte, adherents] = await Promise.all([
       supabase.from('inbody_column_map').select('colonne_fichier, champ').then(verifier),
@@ -32,22 +36,56 @@ export default function ImportInbody() {
   const [ouverte, setOuverte] = useState<number | null>(null);   // ligne dont on choisit l'adhérent à la main
   const [erreur, setErreur] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
+  const [lecture, setLecture] = useState(false);
   const [resultat, setResultat] = useState<{ crees: number; completes: number; doublons: number } | null>(null);
 
   function charger(texte: string, nom: string) {
     if (!base) return;
     const a = analyser(texte, base.carte, base.adherents);
+    if (adherentParDefaut && a.lignes.length === 1 && !a.lignes[0].adherentId) Object.assign(a.lignes[0], { adherentId: adherentParDefaut, rapprochement: 'manuel' });
     if (!a.lignes.length) return setErreur('Le fichier ne contient aucune ligne de résultats.');
     setErreur(null); setResultat(null); setNomFichier(nom); setLignes(a.lignes); setIgnorees(a.colonnesIgnorees);
+  }
+
+  async function lirePdf(f: { uri: string; name: string }, depart: number): Promise<LigneImport[]> {
+    const corps = await (await fetch(f.uri)).blob();
+    const { data: session } = await supabase.auth.getSession();
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/inbody-pdf`, {
+      method: 'POST', body: corps,
+      headers: { 'Content-Type': 'application/pdf', apikey: SUPABASE_KEY, Authorization: `Bearer ${session.session?.access_token}` },
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(`${f.name} : ${j.erreur ?? r.status}`);
+    return lignesDepuisPdf(j as RapportPdf, { uri: f.uri, nom: f.name }, base!.adherents, depart, adherentParDefaut);
   }
 
   async function choisirFichier() {
     setErreur(null);
     const r = await DocumentPicker.getDocumentAsync({
-      type: ['text/csv', 'text/comma-separated-values', 'text/plain', 'application/vnd.ms-excel', '*/*'],
-      copyToCacheDirectory: true,
+      type: ['application/pdf', 'text/csv', 'text/comma-separated-values', 'text/plain', 'application/vnd.ms-excel', '*/*'],
+      copyToCacheDirectory: true, multiple: true,
     });
     if (r.canceled || !r.assets?.length) return;
+    const pdfs = r.assets.filter((f) => /\.pdf$/i.test(f.name) || f.mimeType === 'application/pdf');
+    if (pdfs.length) {
+      setLecture(true);
+      const toutes: LigneImport[] = []; const erreurs: string[] = [];
+      for (const f of pdfs) {
+        try { toutes.push(...(await lirePdf(f, toutes.length + 1))); } catch (e: any) { erreurs.push(e?.message ?? String(e)); }
+      }
+      setLecture(false);
+      if (erreurs.length) setErreur(erreurs.join('\n'));
+      // Un test présent en PDF complet rend inutile sa reprise dans l'historique d'un autre rapport.
+      const complets = new Set(toutes.filter((l) => l.pdf).map((l) => `${l.adherentId}|${l.dateTest?.slice(0, 16)}`));
+      const utiles = toutes.filter((l) => l.pdf || !complets.has(`${l.adherentId}|${l.dateTest?.slice(0, 16)}`));
+      toutes.splice(0, toutes.length, ...utiles.map((l, i) => ({ ...l, numero: i + 1 })));
+      if (toutes.length) {
+        setResultat(null); setIgnorees([]);
+        setNomFichier(pdfs.length > 1 ? `${pdfs.length} comptes rendus PDF` : pdfs[0].name);
+        setLignes(toutes);
+      }
+      return;
+    }
     const f = r.assets[0];
     if (/\.xlsx?$/i.test(f.name)) {
       return setErreur("Fichier Excel : dans Lookin'Body 120, choisissez l'export au format CSV (ou « Enregistrer sous… CSV » dans Excel).");
@@ -70,9 +108,20 @@ export default function ImportInbody() {
 
   async function importer() {
     setEnvoi(true); setErreur(null);
-    const r = await supabase.rpc('importer_inbody', {
-      p_lignes: aImporter.map((l) => ({ adherent_id: l.adherentId, date_test: l.dateTest, mesures: l.mesures })),
-    });
+    const envoyees = [];
+    for (const l of aImporter) {
+      let document: string | undefined;
+      if (l.pdf && l.dateTest) {
+        // PDF d'origine gardé avec le bilan : bilans/<adhérent>/<date du test>.pdf
+        document = `${l.adherentId}/${l.dateTest.slice(0, 16).replace(/[:T]/g, '-')}.pdf`;
+        const corps = await (await fetch(l.pdf.uri)).blob();
+        const up = await supabase.storage.from('bilans').upload(document, corps, { upsert: true, contentType: 'application/pdf' });
+        if (up.error) { setEnvoi(false); return setErreur(`Envoi du PDF impossible : ${up.error.message}`); }
+      }
+      envoyees.push({ adherent_id: l.adherentId, date_test: l.dateTest, mesures: l.mesures, document, note: l.note,
+        source: l.pdf !== undefined ? 'import_pdf' : undefined });
+    }
+    const r = await supabase.rpc('importer_inbody', { p_lignes: envoyees });
     setEnvoi(false);
     if (r.error) return setErreur(r.error.message);
     setResultat(r.data as any);
@@ -84,16 +133,17 @@ export default function ImportInbody() {
   };
 
   return (
-    <Ecran titre="Import InBody" sousTitre="Fichier CSV exporté par Lookin'Body 120" chargement={chargement && !base} erreur={erreurChargement}>
+    <Ecran titre="Import InBody" sousTitre="Compte rendu PDF ou fichier CSV de Lookin'Body 120" chargement={chargement && !base} erreur={erreurChargement}>
       <Bouton titre="← Retour" variante="contour" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/coach'))} style={{ marginBottom: espace.l }} />
       {base ? (
         <>
           <Carte>
             <Texte style={{ marginBottom: espace.m }}>
-              Chaque ligne est rattachée à un adhérent par son identifiant InBody, sinon par son nom. Les résultats déjà importés
-              (même adhérent, même date et heure) sont ignorés.
+              Deux façons : le compte rendu PDF imprimé par Lookin'Body (un ou plusieurs à la fois), ou l'export CSV de plusieurs adhérents.
+              Chaque résultat est rattaché à l'adhérent par son identifiant InBody (sinon par son nom, ou à choisir). Un test déjà
+              importé n'est pas dupliqué : il est complété. Le PDF est gardé avec le bilan.
             </Texte>
-            <Bouton titre="Choisir un fichier CSV" onPress={choisirFichier} />
+            <Bouton titre={lecture ? 'Lecture des PDF…' : 'Choisir des fichiers (PDF ou CSV)'} onPress={choisirFichier} desactive={lecture} />
             <Bouton titre="Essayer avec le fichier d'exemple" variante="contour" onPress={() => charger(CSV_EXEMPLE, 'exemple (données fictives)')} style={{ marginTop: espace.s }} />
           </Carte>
 

@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { View } from 'react-native';
+import { Linking, Pressable, View } from 'react-native';
 
 import { AccesQr } from '@/components/acces-qr';
 import { CarnetCoach } from '@/components/carnet-coach';
@@ -10,13 +10,19 @@ import { StatutMembre } from '@/components/statut-membre';
 import { Suivi, useSuivi } from '@/components/suivi';
 import { Bouton, Carte, Chiffre, Ecran, Ligne, Pastille, SousTitre, Texte } from '@/components/ui';
 import { lireReglages, useChargement, verifier } from '@/lib/donnees';
-import { dateCourte, dateLongue, LIBELLES_MESURE, nombre } from '@/lib/format';
+import { dateCourte, dateLongueAn, LIBELLES_MESURE, nombre } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import { dateFinCarnet, solde } from '@/metier/carnet';
 import { couleurFeu, feuForme, MENTION_FORME } from '@/metier/forme';
 import { couleurs, espace } from '@/theme';
 
-const MESURES_FICHE = ['poids', 'masse_grasse_pct', 'masse_musculaire', 'graisse_viscerale'];
+const MESURES_FICHE = ['score_inbody', 'poids', 'masse_grasse_pct', 'masse_musculaire', 'graisse_viscerale', 'niveau_graisse_viscerale'];
+
+/** Ouvre le PDF d'un bilan (lien temporaire de 10 minutes : les PDF ne sont pas publics). */
+async function ouvrirPdf(chemin: string) {
+  const { data } = await supabase.storage.from('bilans').createSignedUrl(chemin, 600);
+  if (data?.signedUrl) Linking.openURL(data.signedUrl);
+}
 
 /** Fiche adhérent : informations, carnet, forme, bilans (saisie, courbes, comparaison), zones FC, séances. */
 export default function FicheAdherent() {
@@ -31,7 +37,7 @@ export default function FicheAdherent() {
         .single()
         .then(verifier),
       supabase.from('package_purchases').select('seances_restantes, achete_le').eq('adherent_id', id).then(verifier),
-      supabase.from('assessments').select('id, date, type').eq('adherent_id', id).order('date').then(verifier),
+      supabase.from('assessments').select('id, date, type, notes, document_path').eq('adherent_id', id).order('date').then(verifier),
       supabase.from('measurements').select('assessment_id, type, valeur, unite').eq('adherent_id', id).then(verifier),
       supabase.from('sessions').select('id, date, intensite, ressenti, note_coach, activity:activities(nom)').eq('adherent_id', id).order('date', { ascending: false }).limit(5).then(verifier),
       supabase.from('readiness_checks').select('date, score, commentaire').eq('adherent_id', id).order('date', { ascending: false }).limit(1).then(verifier),
@@ -126,12 +132,14 @@ export default function FicheAdherent() {
             <SousTitre>Bilans ({d.bilans.length})</SousTitre>
             <Bouton titre="+ Nouveau bilan" onPress={() => router.push({ pathname: '/coach/bilan/[id]', params: { id } })} style={{ paddingVertical: espace.s }} />
           </View>
+          <Bouton titre="Importer un InBody (PDF ou CSV)" variante="contour" onPress={() => router.push({ pathname: '/coach/import-inbody', params: { adherent: id } })}
+            style={{ marginBottom: espace.m }} />
           {suivi.donnees && suivi.donnees.bilans.length ? <Suivi donnees={suivi.donnees} /> : null}
           <SousTitre>Historique</SousTitre>
           {d.bilans.slice().reverse().map((b) => (
             <Carte key={b.id} style={{ paddingVertical: espace.m }}>
               <Texte gras>
-                {dateLongue(b.date)} · {b.type}
+                {dateLongueAn(b.date)} · {b.type}
               </Texte>
               <Texte doux petit>
                 {MESURES_FICHE.map((t) => {
@@ -141,6 +149,12 @@ export default function FicheAdherent() {
                   .filter(Boolean)
                   .join(' · ')}
               </Texte>
+              {b.notes ? <Texte doux petit style={{ fontStyle: 'italic' }}>{b.notes}</Texte> : null}
+              {b.document_path ? (
+                <Pressable onPress={() => ouvrirPdf(b.document_path)} style={{ marginTop: 4 }}>
+                  <Texte petit gras style={{ color: couleurs.primaire }}>Voir le compte rendu InBody (PDF)</Texte>
+                </Pressable>
+              ) : null}
             </Carte>
           ))}
 

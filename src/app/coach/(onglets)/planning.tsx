@@ -524,12 +524,16 @@ function FicheSeance({ c, coachs, envoi, faire, fermer, pris, inscrits, enAttent
             {b.debut ? <Texte doux petit>{b.activity?.nom} · {hm(b.debut)}–{hm(b.fin)}{b.activity?.compte_place === false ? ' · sans place' : ''}</Texte> : null}
           </Pressable>
           {b.statut === 'reservee' && commence ? (
-            <>
-              <Bouton titre="Présent" onPress={() => faire(supabase.rpc('pointer_coach', { p_booking: b.id, p_present: true }))} desactive={envoi} style={{ paddingVertical: 4, paddingHorizontal: espace.s }} />
-              <Bouton titre="Absent" variante="contour" onPress={() => faire(supabase.rpc('pointer_coach', { p_booking: b.id, p_present: false }))} desactive={envoi} style={{ paddingVertical: 4, paddingHorizontal: espace.s }} />
-            </>
+            <Bouton titre="Absent" variante="contour" onPress={() => faire(supabase.rpc('pointer_coach', { p_booking: b.id, p_present: false }))} desactive={envoi} style={{ paddingVertical: 4, paddingHorizontal: espace.s }} />
           ) : (
-            <Pastille texte={STATUT[b.statut]?.[0] ?? b.statut} couleur={STATUT[b.statut]?.[1] ?? couleurs.texteDoux} />
+            <>
+              <Pastille texte={STATUT[b.statut]?.[0] ?? b.statut} couleur={STATUT[b.statut]?.[1] ?? couleurs.texteDoux} />
+              {b.statut === 'honoree' || b.statut === 'absente' ? (
+                <Pressable disabled={envoi} onPress={() => faire(supabase.rpc('pointer_coach', { p_booking: b.id, p_present: b.statut === 'absente' }))}>
+                  <Texte petit style={{ color: couleurs.texteDoux, textDecorationLine: 'underline' }}>{b.statut === 'absente' ? 'Il est venu' : 'Absent'}</Texte>
+                </Pressable>
+              ) : null}
+            </>
           )}
         </View>
       ))}
@@ -537,16 +541,16 @@ function FicheSeance({ c, coachs, envoi, faire, fermer, pris, inscrits, enAttent
         <View key={i.id} style={{ flexDirection: 'row', alignItems: 'center', gap: espace.s, marginTop: 8 }}>
           <Texte style={{ flex: 1 }}>{i.prenom} <Texte doux petit>(invité de {i.adherent?.profile?.prenom})</Texte></Texte>
           {i.statut === 'prevu' && commence ? (
-            <>
-              <Bouton titre="Venu" onPress={() => faire(supabase.from('invites').update({ statut: 'venu' }).eq('id', i.id))} desactive={envoi} style={{ paddingVertical: 4, paddingHorizontal: espace.s }} />
-              <Bouton titre="Absent" variante="contour" onPress={() => faire(supabase.from('invites').update({ statut: 'absent' }).eq('id', i.id))} desactive={envoi} style={{ paddingVertical: 4, paddingHorizontal: espace.s }} />
-            </>
+            <Bouton titre="Absent" variante="contour" onPress={() => faire(supabase.from('invites').update({ statut: 'absent' }).eq('id', i.id))} desactive={envoi} style={{ paddingVertical: 4, paddingHorizontal: espace.s }} />
           ) : (
             <Pastille texte={i.statut === 'venu' ? 'Venu' : i.statut === 'absent' ? 'Absent' : 'Invité'} couleur={i.statut === 'venu' ? couleurs.vert : couleurs.jaune} />
           )}
         </View>
       ))}
       {resas.length === 0 && invites.length === 0 ? <Texte doux petit style={{ marginTop: 6 }}>Aucun inscrit pour l'instant.</Texte> : null}
+      {commence && (resas.some((b) => b.statut === 'reservee') || invites.some((i) => i.statut === 'prevu')) ? (
+        <Texte doux petit style={{ marginTop: 6 }}>Marquez seulement les absents : les autres passent « Présent » tout seuls à la fin de la séance.</Texte>
+      ) : null}
 
       {attente.length ? (
         <View style={{ marginTop: espace.m }}>

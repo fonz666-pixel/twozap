@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Image, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 
-import { Bouton, Carte, Ecran, SousTitre, Texte } from '@/components/ui';
+import { Bouton, Carte, Champ, Ecran, SousTitre, Texte } from '@/components/ui';
 import { useChargement } from '@/lib/donnees';
 import { supabase } from '@/lib/supabase';
 import { arrondi, couleurs, espace, polices } from '@/theme';
@@ -85,7 +85,72 @@ export default function Projet() {
           </View>
         ))}
       </View>
+      <Taches />
       <Bouton titre="Retour" variante="contour" onPress={() => router.back()} />
     </Ecran>
+  );
+}
+
+/** Liste partagée des coachs : ce qu'il reste à décider et à faire pour Mérignac. */
+function Taches() {
+  const [texte, setTexte] = useState('');
+  const [categorie, setCategorie] = useState<'a_decider' | 'a_faire'>('a_faire');
+  const [msg, setMsg] = useState<string | null>(null);
+  const { donnees, erreur, recharger } = useChargement(async () => {
+    const { data, error } = await supabase.from('projet_taches').select('*').order('fait').order('cree_le');
+    if (error) throw error;
+    return data as any[];
+  }, []);
+  async function ajouter() {
+    if (!texte.trim()) return;
+    const { error } = await supabase.from('projet_taches').insert({ texte: texte.trim(), categorie });
+    if (error) return setMsg(error.message);
+    setTexte(''); setMsg(null); recharger();
+  }
+  async function basculer(t: any) {
+    const { error } = await supabase.from('projet_taches').update({ fait: !t.fait }).eq('id', t.id);
+    if (error) return setMsg(error.message);
+    recharger();
+  }
+  async function retirer(id: string) {
+    const { error } = await supabase.from('projet_taches').delete().eq('id', id);
+    if (error) return setMsg(error.message);
+    recharger();
+  }
+  if (erreur) return null;
+  return (
+    <>
+      {([['a_decider', 'À décider ensemble'], ['a_faire', 'À faire']] as const).map(([k, titre]) => (
+        <View key={k}>
+          <SousTitre>{titre}</SousTitre>
+          <Carte>
+            {(donnees ?? []).filter((t) => t.categorie === k).map((t) => (
+              <View key={t.id} style={{ flexDirection: 'row', alignItems: 'center', gap: espace.s, paddingVertical: 6 }}>
+                <Pressable onPress={() => basculer(t)} hitSlop={8} style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2,
+                  borderColor: t.fait ? couleurs.vert : couleurs.bordure, backgroundColor: t.fait ? couleurs.vert : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                  {t.fait ? <Text style={{ color: couleurs.surPrimaire, fontWeight: '700' }}>✓</Text> : null}
+                </Pressable>
+                <Texte style={{ flex: 1, textDecorationLine: t.fait ? 'line-through' : 'none', opacity: t.fait ? 0.6 : 1 }}>{t.texte}</Texte>
+                <Pressable onPress={() => retirer(t.id)} hitSlop={8}><Texte doux>✕</Texte></Pressable>
+              </View>
+            ))}
+            {(donnees ?? []).filter((t) => t.categorie === k).length === 0 ? <Texte doux petit>Rien pour l'instant.</Texte> : null}
+          </Carte>
+        </View>
+      ))}
+      <Carte style={{ marginBottom: espace.l }}>
+        <Champ libelle="Ajouter un point" valeur={texte} onChange={setTexte} placeholder="ex. Rappeler l'électricien" />
+        <View style={{ flexDirection: 'row', gap: espace.s }}>
+          {([['a_decider', 'À décider'], ['a_faire', 'À faire']] as const).map(([k, l]) => (
+            <Pressable key={k} onPress={() => setCategorie(k)} style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1,
+              borderColor: categorie === k ? couleurs.primaire : couleurs.bordure, backgroundColor: categorie === k ? couleurs.primaireClair : 'transparent' }}>
+              <Texte style={{ color: categorie === k ? couleurs.primaire : couleurs.texte }}>{l}</Texte>
+            </Pressable>
+          ))}
+          <Bouton titre="Ajouter" onPress={ajouter} desactive={!texte.trim()} style={{ flex: 1 }} />
+        </View>
+        {msg ? <Texte petit style={{ color: couleurs.rouge, marginTop: 4 }}>{msg}</Texte> : null}
+      </Carte>
+    </>
   );
 }

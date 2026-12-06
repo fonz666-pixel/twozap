@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
-import { ChevronRight, Flame, Play, TrendingDown, TrendingUp } from 'lucide-react-native';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ChevronRight, Flame, TrendingDown, TrendingUp } from 'lucide-react-native';
+import { Image, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { Anneau } from '@/components/anneau';
 import { CarteNotifications } from '@/components/carte-notifications';
 import { MaJournee } from '@/components/ma-journee';
+import { MediaVue } from '@/components/media';
 import { Bouton, Carte, Ecran, Pastille, SousTitre, Texte } from '@/components/ui';
 import { useChargement, verifier } from '@/lib/donnees';
 import { dateCourte, dateLongue, heure, joursEntre, nombre } from '@/lib/format';
@@ -56,7 +57,7 @@ export default function Accueil() {
   const { adherentId, profil, deconnexion } = useSession();
   const { donnees: d, erreur, chargement, recharger } = useChargement(async () => {
     const depuis = new Date(Date.now() - 60 * 7 * 86400000).toISOString();
-    const [resume, seances, forme, mot, mesures, programme] = await Promise.all([
+    const [resume, seances, forme, mot, mesures, programme, evenements] = await Promise.all([
       chargerResumeAdherent(adherentId!),
       supabase.from('sessions').select('date').eq('adherent_id', adherentId!).gte('date', depuis).then(verifier),
       supabase.from('readiness_checks').select('date, score').eq('adherent_id', adherentId!).order('date', { ascending: false }).limit(1).then(verifier),
@@ -65,9 +66,12 @@ export default function Accueil() {
       supabase.from('measurements').select('type, valeur, assessment:assessments(date)').eq('adherent_id', adherentId!)
         .in('type', ['masse_grasse', 'poids', 'masse_musculaire']).then(verifier),
       chargerSemaine(adherentId!),
+      supabase.from('evenements').select('id, titre, accroche, categorie, debut, visuel_url, public_cible').eq('actif', true)
+        .order('debut', { ascending: true, nullsFirst: false }).then(verifier),
     ]);
     return { ...resume, seances: (seances as any[]).map((s) => s.date as string), forme: (forme as any[])[0] ?? null,
-             mot: (mot as any[])[0] ?? null, mesures: mesures as any[], programme };
+             mot: (mot as any[])[0] ?? null, mesures: mesures as any[], programme,
+             evenements: (evenements as any[]).filter((e) => !e.debut || new Date(e.debut) > new Date()) };
   }, [adherentId]);
 
   if (!adherentId) {
@@ -90,7 +94,7 @@ export default function Accueil() {
         }),
       )
     : [];
-  const video = d?.contenus.find((c) => c.type === 'video' && c.mis_en_avant) ?? d?.contenus.find((c) => c.type === 'video');
+  const video = d?.contenus.find((c) => c.mis_en_avant) ?? d?.contenus.find((c) => c.type === 'video');
   const fin = d ? dateFinCarnet(d.solde, Number(d.adherent.frequence_cible)) : null;
 
   // Semaine en cours : séances faites + réservées, rapportées à l'objectif hebdomadaire.
@@ -240,8 +244,14 @@ export default function Accueil() {
               <SousTitre>Pour vous</SousTitre>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: espace.m, paddingBottom: espace.s }}>
                 {promos.map((p) => (
-                  <View key={p.id} style={{ width: 270, minHeight: 140, borderRadius: arrondi.l, overflow: 'hidden', padding: espace.l, justifyContent: 'flex-end' }}>
-                    <Degrade id={`p${p.id}`} de={couleurs.jaune} a={couleurs.primaireFonce} />
+                  <Pressable key={p.id} disabled={!(p as any).lien} onPress={() => Linking.openURL((p as any).lien)}
+                    style={{ width: 270, minHeight: 160, borderRadius: arrondi.l, overflow: 'hidden', padding: espace.l, justifyContent: 'flex-end' }}>
+                    {(p as any).visuel_url ? (
+                      <>
+                        <Image source={{ uri: (p as any).visuel_url }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} resizeMode="cover" />
+                        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(17,11,8,0.45)' }} />
+                      </>
+                    ) : <Degrade id={`p${p.id}`} de={couleurs.jaune} a={couleurs.primaireFonce} />}
                     <Text style={{ fontFamily: polices.titre, fontSize: 24, color: couleurs.surPrimaire, textTransform: 'uppercase' }}>{p.titre}</Text>
                     {p.texte ? <Text style={{ fontFamily: polices.moyen, color: couleurs.surPrimaire, marginTop: 4 }}>{p.texte}</Text> : null}
                     {p.code ? (
@@ -249,26 +259,47 @@ export default function Accueil() {
                         <Text style={{ fontFamily: polices.gras, color: couleurs.jaune, fontSize: 12, letterSpacing: 1 }}>{p.code}</Text>
                       </View>
                     ) : null}
-                  </View>
+                  </Pressable>
                 ))}
               </ScrollView>
             </>
           ) : null}
 
-          {/* Vidéo du moment */}
-          {video ? (
+          {/* Stages et événements */}
+          {d.evenements.length ? (
             <>
-              <SousTitre>La vidéo du moment</SousTitre>
-              <View style={{ height: 190, borderRadius: arrondi.l, overflow: 'hidden', padding: espace.l, justifyContent: 'flex-end', marginBottom: espace.m }}>
-                <Degrade id="video" de="#3A2416" a="#0E0907" />
-                <View style={{ position: 'absolute', top: 60, alignSelf: 'center', width: 56, height: 56, borderRadius: 28, backgroundColor: couleurs.primaire, alignItems: 'center', justifyContent: 'center' }}>
-                  <Play size={24} color={couleurs.surPrimaire} fill={couleurs.surPrimaire} />
-                </View>
-                <Texte gras style={{ fontSize: 17 }}>{video.titre}</Texte>
-                {video.resume ? <Texte doux petit>{video.resume}</Texte> : null}
-              </View>
+              <SousTitre>Stages et événements</SousTitre>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: espace.m, paddingBottom: espace.s }}>
+                {d.evenements.map((e: any) => (
+                  <Pressable key={e.id} onPress={() => router.push({ pathname: '/evenements', params: { id: e.id } })}
+                    style={{ width: 250, minHeight: 150, borderRadius: arrondi.l, overflow: 'hidden', padding: espace.l, justifyContent: 'flex-end', backgroundColor: couleurs.carteHaute }}>
+                    {e.visuel_url ? (
+                      <>
+                        <Image source={{ uri: e.visuel_url }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} resizeMode="cover" />
+                        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(17,11,8,0.5)' }} />
+                      </>
+                    ) : <Degrade id={`e${e.id}`} de="#3A2416" a="#0E0907" />}
+                    <Texte petit style={{ color: couleurs.jaune }}>
+                      {e.public_cible === 'entreprises' ? 'Pour votre entreprise' : e.debut ? dateLongue(e.debut) : 'Sur demande'}
+                    </Texte>
+                    <Texte gras style={{ fontSize: 17, color: couleurs.titre }}>{e.titre}</Texte>
+                    {e.accroche ? <Texte doux petit numberOfLines={2}>{e.accroche}</Texte> : null}
+                  </Pressable>
+                ))}
+              </ScrollView>
             </>
           ) : null}
+
+          {/* Vidéo / actu du moment */}
+          {video ? (
+            <>
+              <SousTitre>{video.type === 'video' ? 'La vidéo du moment' : 'À la une'}</SousTitre>
+              {video.visuel_url || video.url ? <MediaVue url={video.visuel_url || video.url} hauteur={200} /> : null}
+              <Texte gras style={{ fontSize: 17, marginTop: espace.s }}>{video.titre}</Texte>
+              {video.resume ? <Texte doux petit>{video.resume}</Texte> : null}
+            </>
+          ) : null}
+          <Bouton titre="Toutes les actus" variante="contour" onPress={() => router.push('/actus')} style={{ marginTop: espace.m }} />
 
           <Bouton titre="Visite guidée de l'appli" variante="contour" onPress={() => router.push('/visite')} style={{ marginTop: espace.xl }} />
           <Pressable onPress={deconnexion} style={{ alignSelf: 'center', marginTop: espace.m, padding: espace.s }}>

@@ -2,6 +2,9 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import * as DocumentPicker from 'expo-document-picker';
+
+import { ZoneTexte } from '@/components/edition';
 import { Bouton, Carte, Champ, Ecran, Pastille, Texte, Vide } from '@/components/ui';
 import { useChargement, verifier } from '@/lib/donnees';
 import { euros } from '@/lib/format';
@@ -89,6 +92,7 @@ export default function FichierClients() {
               </Pressable>
             ))}
           </View>
+          <ImportClients existants={donnees} recharger={recharger} />
           <Bouton titre="+ Ajouter un client" variante="contour" onPress={() => { setMessageEd(null); setEdition({ id: null, nom: '', initiales: '', montant: '', note: '' }); }}
             style={{ marginBottom: espace.m }} />
           {edition && !edition.id ? formulaire : null}
@@ -123,5 +127,82 @@ export default function FichierClients() {
         </>
       ) : null}
     </Ecran>
+  );
+}
+
+type Importe = { nom: string; initiales: string | null; montant: number; note: string | null };
+
+/** Lit des lignes copiées depuis Excel (tabulations) ou un fichier CSV (; ou ,). Colonnes : nom, initiales, montant, note. */
+export function lireTableau(texte: string): Importe[] {
+  const lignes = texte.replace(/\r/g, '').split('\n').filter((l) => l.trim());
+  if (!lignes.length) return [];
+  const sep = lignes[0].includes('\t') ? '\t' : lignes[0].split(';').length >= lignes[0].split(',').length ? ';' : ',';
+  const cases = lignes.map((l) => l.split(sep).map((c) => c.trim().replace(/^"|"$/g, '')));
+  const entete = cases[0].map((c) => c.toLowerCase());
+  const col = (re: RegExp, defaut: number) => { const i = entete.findIndex((c) => re.test(c)); return i >= 0 ? i : defaut; };
+  const aEntete = entete.some((c) => /nom|client|montant|initiale|note/.test(c));
+  const [iNom, iIni, iMont, iNote] = aEntete
+    ? [col(/nom|client/, 0), col(/initiale|coach/, -1), col(/montant|total|€|prix/, -1), col(/note|formule|remarque/, -1)]
+    : [0, 1, 2, 3];
+  return (aEntete ? cases.slice(1) : cases).map((c) => ({
+    nom: c[iNom] ?? '',
+    initiales: iIni >= 0 && c[iIni] ? c[iIni] : null,
+    montant: iMont >= 0 ? Number((c[iMont] ?? '').replace(/\s|€|\u00a0/g, '').replace(',', '.')) || 0 : 0,
+    note: iNote >= 0 && c[iNote] ? c[iNote] : null,
+  })).filter((l) => l.nom);
+}
+
+function ImportClients({ existants, recharger }: { existants: Ligne[]; recharger: () => void }) {
+  const [ouvert, setOuvert] = useState(false);
+  const [texte, setTexte] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const [envoi, setEnvoi] = useState(false);
+  const cle = (n: string) => n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+  const connus = new Set(existants.map((l) => cle(l.nom)));
+  const lues = lireTableau(texte);
+  const nouvelles = lues.filter((l) => !connus.has(cle(l.nom)));
+
+  async function choisirFichier() {
+    setMsg(null);
+    const r = await DocumentPicker.getDocumentAsync({ type: ['text/csv', 'text/comma-separated-values', 'text/plain', 'application/vnd.ms-excel'], copyToCacheDirectory: true });
+    if (r.canceled || !r.assets?.length) return;
+    const f = r.assets[0];
+    if (/\.xlsx?$/i.test(f.name)) return setMsg({ ok: false, t: 'Fichier Excel : enregistrez-le d\'abord en CSV (Fichier > Enregistrer sous > CSV), ou copiez-collez les colonnes ci-dessous.' });
+    setTexte(await (await fetch(f.uri)).text());
+  }
+  async function importer() {
+    if (!nouvelles.length) return;
+    setEnvoi(true);
+    const { error } = await supabase.from('fichier_clients').insert(nouvelles.map((l) => ({
+      nom: l.nom, libelle: l.nom, initiales: l.initiales, montant_2025: l.montant, note: l.note })));
+    setEnvoi(false);
+    if (error) return setMsg({ ok: false, t: error.message });
+    setMsg({ ok: true, t: `${nouvelles.length} client${nouvelles.length > 1 ? 's' : ''} ajouté${nouvelles.length > 1 ? 's' : ''}.` });
+    setTexte(''); recharger();
+  }
+
+  if (!ouvert) return <Bouton titre="Importer depuis Excel" variante="contour" onPress={() => setOuvert(true)} style={{ marginBottom: espace.s }} />;
+  return (
+    <Carte accent={couleurs.jaune} style={{ marginBottom: espace.m }}>
+      <Texte gras>Importer des clients</Texte>
+      <Texte doux petit style={{ marginBottom: espace.s }}>
+        Dans Excel, sélectionnez les colonnes Nom, Initiales, Montant et Note (avec leur ligne de titre), copiez, puis collez ici. Ou choisissez un fichier CSV.
+        Les noms déjà présents sont ignorés.
+      </Texte>
+      <ZoneTexte libelle="Lignes copiées depuis Excel" valeur={texte} onChange={setTexte} placeholder={'Nom\tInitiales\tMontant\tNote\nDupont Marie\tPZ\t650\tCarnet 20'} />
+      <Bouton titre="Choisir un fichier CSV" variante="contour" onPress={choisirFichier} style={{ marginBottom: espace.s }} />
+      {lues.length ? (
+        <View style={{ marginBottom: espace.s }}>
+          <Texte petit>{lues.length} ligne{lues.length > 1 ? 's' : ''} lue{lues.length > 1 ? 's' : ''} · {nouvelles.length} nouvelle{nouvelles.length > 1 ? 's' : ''} · {lues.length - nouvelles.length} déjà connue{lues.length - nouvelles.length > 1 ? 's' : ''}</Texte>
+          {nouvelles.slice(0, 5).map((l, i) => <Texte key={i} doux petit>• {l.nom}{l.initiales ? ` (${l.initiales})` : ''} · {euros(l.montant * 100)}{l.note ? ` · ${l.note}` : ''}</Texte>)}
+          {nouvelles.length > 5 ? <Texte doux petit>… et {nouvelles.length - 5} autres</Texte> : null}
+        </View>
+      ) : null}
+      {msg ? <Texte style={{ color: msg.ok ? couleurs.vert : couleurs.rouge, marginBottom: espace.s }}>{msg.t}</Texte> : null}
+      <View style={{ flexDirection: 'row', gap: espace.s }}>
+        <Bouton titre={envoi ? 'Import…' : `Importer ${nouvelles.length || ''}`.trim()} onPress={importer} desactive={envoi || !nouvelles.length} style={{ flex: 1 }} />
+        <Bouton titre="Fermer" variante="contour" onPress={() => { setOuvert(false); setTexte(''); setMsg(null); }} />
+      </View>
+    </Carte>
   );
 }

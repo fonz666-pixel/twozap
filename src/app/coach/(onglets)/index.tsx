@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Building2, CalendarX, ChevronRight, ClipboardList, FileSpreadsheet, MessageCircle, ScanLine, Trophy, UserPlus, UserX } from 'lucide-react-native';
+import { BarChart3, Building2, CalendarX, ChevronRight, ClipboardList, FileSpreadsheet, MessageCircle, ScanLine, Trophy, UserPlus, UserX } from 'lucide-react-native';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { Bouton, Carte, Ecran, Pastille, SousTitre, Texte } from '@/components/ui';
@@ -120,6 +120,7 @@ export default function Adherents() {
 
   const RACCOURCIS = [
     [UserPlus, 'Nouvel adhérent', '/coach/nouvel-adherent'],
+    [BarChart3, 'Pilotage', '/coach/pilotage'],
     [ScanLine, 'Import InBody', '/coach/import-inbody'],
     [Building2, 'Projet Mérignac', '/coach/projet'],
     [FileSpreadsheet, 'Fichier clients', '/coach/fichier-clients'],
@@ -143,7 +144,7 @@ export default function Adherents() {
       {/* Raccourcis */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: espace.xl }}>
         {RACCOURCIS.map(([Icone, libelle, chemin], i) => (
-          <Pressable key={chemin} onPress={() => router.push(chemin)} style={({ pressed }) => [{ alignItems: 'center', width: '24%', gap: 8 }, pressed && { opacity: 0.7 }]}>
+          <Pressable key={chemin} onPress={() => router.push(chemin)} style={({ pressed }) => [{ alignItems: 'center', width: '19%', gap: 8 }, pressed && { opacity: 0.7 }]}>
             <View style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center',
               backgroundColor: i === 0 ? couleurs.primaire : couleurs.carte, borderWidth: 1, borderColor: i === 0 ? couleurs.primaire : couleurs.bordure }}>
               <Icone size={24} color={i === 0 ? couleurs.surPrimaire : couleurs.primaire} />

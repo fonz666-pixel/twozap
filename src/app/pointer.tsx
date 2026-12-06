@@ -21,7 +21,7 @@ export default function Pointer() {
   useEffect(() => {
     if (chargement || !session || etat) return;
     supabase.rpc('pointer_accueil', { p_code: c ?? '' }).then(({ data, error }) =>
-      setEtat(error ? { ok: false, texte: error.message } : { ok: true, texte: `Bonne séance ! ${data.activite} à ${heure(data.debut)} : votre présence est enregistrée.` }));
+      setEtat(error ? { ok: false, texte: error.message } : { ok: true, texte: `Bonne séance ! ${data.activite} à ${heure(data.debut)} : ${data.nombre > 1 ? `vos ${data.nombre} réservations sont pointées` : 'votre présence est enregistrée'}.` }));
   }, [chargement, session, c, etat]);
 
   return (

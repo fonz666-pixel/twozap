@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { HorairesOuverture } from '@/components/horaires-ouverture';
 import { Bouton, Carte, Champ, Choix, Ecran, SousTitre, Texte, Vide } from '@/components/ui';
 import { useChargement, verifier } from '@/lib/donnees';
 import { useSession } from '@/lib/session';
@@ -30,6 +31,7 @@ export default function SemaineType() {
   const [publier, setPublier] = useState({ depart: 'prochaine', semaines: '8' });
   const [message, setMessage] = useState<{ ok: boolean; texte: string } | null>(null);
   const [envoi, setEnvoi] = useState(false);
+  const [fixes, setFixes] = useState(false);
 
   async function ajouter() {
     if (!form) return;
@@ -72,8 +74,19 @@ export default function SemaineType() {
   const places = actives.reduce((s, l) => s + l.capacite, 0);
 
   return (
-    <Ecran titre="Semaine type" sousTitre="Vos séances habituelles, publiées en un clic" chargement={chargement && !d} erreur={erreur} recharger={recharger}>
+    <Ecran titre="Semaine type" sousTitre="Vos horaires : la réservation s'ouvre toute seule" chargement={chargement && !d} erreur={erreur} recharger={recharger}>
+      <Bouton titre="← Retour au planning" variante="contour" onPress={() => (router.canGoBack() ? router.back() : router.navigate('/coach/planning'))} style={{ marginBottom: espace.m }} />
+      {d ? <HorairesOuverture coachs={d.coachs} /> : null}
+
+      <Pressable onPress={() => setFixes(!fixes)} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: espace.l }}>
+        <SousTitre>Cours à horaire fixe (facultatif)</SousTitre>
+        <Texte petit style={{ color: couleurs.primaire }}>{fixes ? 'Masquer' : `Voir (${actives.length})`}</Texte>
+      </Pressable>
+      {fixes ? (<>
       {message ? <Carte accent={message.ok ? couleurs.vert : couleurs.rouge}><Texte>{message.texte}</Texte></Carte> : null}
+      <Texte doux petit style={{ marginBottom: espace.s }}>
+        Seulement pour un cours collectif à heure précise (ex. Pilates le mardi à 18 h). Le reste du temps, les adhérents réservent librement dans les horaires d'ouverture.
+      </Texte>
 
       <Carte>
         <Texte gras>{actives.length} séance{actives.length > 1 ? 's' : ''} par semaine · {places} places</Texte>
@@ -90,7 +103,6 @@ export default function SemaineType() {
 
       <View style={{ flexDirection: 'row', gap: espace.s, marginVertical: espace.s }}>
         <Bouton titre="+ Ajouter une séance" onPress={() => setForm({ jour: '1', heure: '', activite: d?.activites[0]?.id ?? '', coach: profil?.id ?? '', capacite: '4' })} style={{ flex: 1 }} />
-        <Bouton titre="Retour au planning" variante="contour" onPress={() => router.back()} style={{ flex: 1 }} />
       </View>
 
       {form && d ? (
@@ -138,6 +150,7 @@ export default function SemaineType() {
           </View>
         );
       })}
+      </>) : null}
     </Ecran>
   );
 }

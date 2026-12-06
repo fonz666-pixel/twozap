@@ -124,6 +124,22 @@ export default function Planning() {
     const j = vue === 'jour' ? ancre : plusJours(new Date(), 1);
     setJournee({ date: jjmmaaaa(j), coach: coach !== 'tous' ? coach : profil?.id ?? '', coach2: '', places: placesDefaut(false), semaine: 'non' });
   };
+  async function fermerJour() {
+    const jour = cleLocale(ancre);
+    const motif = typeof window !== 'undefined' && window.prompt
+      ? window.prompt(`Fermer le ${dateLongue(ancre)} (férié, congés…) ? Motif (facultatif) :`, '') : '';
+    if (motif === null) return;
+    setEnvoi(true); setMessage(null);
+    const { data, error } = await supabase.rpc('fermer_journee', { p_jour: jour, p_motif: motif || null });
+    setEnvoi(false);
+    if (error) return setMessage({ ok: false, texte: error.message });
+    const r = data as { fermes: number; gardes: number };
+    setMessage({ ok: true, texte: `Jour fermé : ${r.fermes} créneau${r.fermes > 1 ? 'x' : ''} retiré${r.fermes > 1 ? 's' : ''}.`
+      + (r.gardes ? ` ${r.gardes} gardé${r.gardes > 1 ? 's' : ''} car des adhérents y sont inscrits : annulez-les ou prévenez-les.` : '')
+      + ' Il ne sera pas rouvert automatiquement (« Ouvrir un jour » pour le rouvrir).' });
+    recharger();
+  }
+
   async function ouvrirJournees() {
     if (!journee) return;
     const m = journee.date.trim().match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/);
@@ -275,9 +291,10 @@ export default function Planning() {
         {[['tous', 'Tous les coachs'], ...(d?.coachs ?? []).map((c) => [c.id, c.id === profil?.id ? `Moi (${c.prenom})` : c.prenom])].map(([id, l]) => (
           <Puce key={id} actif={coach === id} texte={l} onPress={() => { setCoach(id); setChoisi(null); }} />
         ))}
-        <Puce actif={false} texte="Ouvrir des journées" onPress={ouvrirForm} />
+        <Puce actif={false} texte="Horaires d'ouverture" onPress={() => router.push('/coach/semaine-type')} />
+        {vue === 'jour' ? <Puce actif={false} texte="Fermer ce jour" onPress={fermerJour} /> : null}
+        <Puce actif={false} texte="Ouvrir un jour" onPress={ouvrirForm} />
         <Puce actif={false} texte="+ Cours" onPress={() => nouvelle()} />
-        <Puce actif={false} texte="Semaine type" onPress={() => router.push('/coach/semaine-type')} />
         <Puce actif={false} texte="QR de l'accueil" onPress={() => router.push('/coach/qr-accueil')} />
       </ScrollView>
 

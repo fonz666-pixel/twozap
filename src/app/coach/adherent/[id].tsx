@@ -9,6 +9,7 @@ import { MontreEtRecords } from '@/components/montre-records';
 import { ProgrammeAdherent } from '@/components/programme-adherent';
 import { StatutMembre } from '@/components/statut-membre';
 import { SyntheseBilans } from '@/components/synthese-bilans';
+import { TableauSuivi } from '@/components/tableau-suivi';
 import { Suivi, useSuivi } from '@/components/suivi';
 import { Bouton, Carte, Chiffre, Ecran, Ligne, Pastille, SousTitre, Texte } from '@/components/ui';
 import { lireReglages, useChargement, verifier } from '@/lib/donnees';
@@ -140,8 +141,13 @@ export default function FicheAdherent() {
             <SousTitre>Bilans ({d.bilans.length})</SousTitre>
             <Bouton titre="+ Nouveau bilan" onPress={() => router.push({ pathname: '/coach/bilan/[id]', params: { id } })} style={{ paddingVertical: espace.s }} />
           </View>
-          <Bouton titre="Importer un InBody (PDF ou CSV)" variante="contour" onPress={() => router.push({ pathname: '/coach/import-inbody', params: { adherent: id } })}
-            style={{ marginBottom: espace.m }} />
+          <View style={{ flexDirection: 'row', gap: espace.s, marginBottom: espace.m }}>
+            <Bouton titre="Importer un InBody" variante="contour" onPress={() => router.push({ pathname: '/coach/import-inbody', params: { adherent: id } })}
+              style={{ flex: 1 }} />
+            <Bouton titre="Importer un test (VO2, force…)" variante="contour" onPress={() => router.push({ pathname: '/coach/import-test', params: { adherent: id } })}
+              style={{ flex: 1 }} />
+          </View>
+          {suivi.donnees ? <TableauSuivi donnees={suivi.donnees} /> : null}
           {suivi.donnees ? (
             <SyntheseBilans adherentId={id} prenom={p.prenom} sexe={p.sexe} coach
               bilans={[...suivi.donnees.bilans, ...suivi.donnees.autresBilans]} mesures={suivi.donnees.toutesMesures} />

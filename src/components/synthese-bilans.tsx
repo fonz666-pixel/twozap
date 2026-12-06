@@ -9,8 +9,9 @@ import { couleurs, espace } from '@/theme';
 
 const date = (d: string) => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Paris' });
 
-function Liste({ titre, couleur, items }: { titre: string; couleur: string; items: Constat[] }) {
+function Liste({ titre, couleur, items, court }: { titre: string; couleur: string; items: Constat[]; court?: boolean }) {
   if (!items.length) return null;
+  if (court) items = items.slice(0, 2);
   return (
     <View style={{ marginTop: espace.m }}>
       <Texte petit gras style={{ color: couleur, textTransform: 'uppercase', letterSpacing: 1 }}>{titre}</Texte>
@@ -19,7 +20,7 @@ function Liste({ titre, couleur, items }: { titre: string; couleur: string; item
           <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: couleur, marginTop: 7 }} />
           <View style={{ flex: 1 }}>
             <Texte>{c.texte}</Texte>
-            {c.detail ? <Texte doux petit>{c.detail}</Texte> : null}
+            {c.detail && !court ? <Texte doux petit>{c.detail}</Texte> : null}
           </View>
         </View>
       ))}
@@ -31,8 +32,10 @@ function Liste({ titre, couleur, items }: { titre: string; couleur: string; item
  * « Où en est … » : lecture automatique des bilans (points forts, axes de progrès, à surveiller, derniers tests)
  * et avis du coach (modifiable par les coachs, lu par l'adhérent s'il est visible).
  */
-export function SyntheseBilans({ adherentId, prenom, sexe, bilans, mesures, coach }: {
+export function SyntheseBilans({ adherentId, prenom, sexe, bilans, mesures, coach, court }: {
   adherentId: string; prenom: string; sexe?: string | null; bilans: any[]; mesures: any[]; coach?: boolean;
+  /** Version courte (écran de l'adhérent) : la phrase, puis deux points au plus par rubrique, sans détail. */
+  court?: boolean;
 }) {
   const s = synthetiser(bilans, mesures, sexe);
   const { donnees: avis, recharger } = useChargement(async () =>
@@ -68,14 +71,14 @@ export function SyntheseBilans({ adherentId, prenom, sexe, bilans, mesures, coac
 
   return (
     <>
-      <SousTitre>{coach ? `Où en est ${prenom}` : 'Où j\'en suis'}</SousTitre>
+      <SousTitre>{coach ? `Où en est ${prenom}` : court ? 'En bref' : 'Où j\'en suis'}</SousTitre>
       <Carte accent={couleurs.primaire}>
         <Texte gras style={{ fontSize: 17 }}>{s.resume}</Texte>
         {s.dernierBilan ? <Texte doux petit>D'après le bilan du {date(s.dernierBilan)}</Texte> : null}
-        <Liste titre="Points forts" couleur={couleurs.vert} items={s.forts} />
-        <Liste titre="Axes de progrès" couleur={couleurs.orange} items={s.axes} />
-        <Liste titre="À surveiller" couleur={couleurs.rouge} items={s.vigilance} />
-        {s.tests.length ? (
+        <Liste titre="Points forts" couleur={couleurs.vert} items={s.forts} court={court} />
+        <Liste titre="Axes de progrès" couleur={couleurs.orange} items={s.axes} court={court} />
+        <Liste titre="À surveiller" couleur={couleurs.rouge} items={s.vigilance} court={court} />
+        {s.tests.length && !court ? (
           <View style={{ marginTop: espace.m }}>
             <Texte petit gras style={{ color: couleurs.texteDoux, textTransform: 'uppercase', letterSpacing: 1 }}>Derniers tests</Texte>
             {s.tests.map((t) => (
@@ -86,7 +89,7 @@ export function SyntheseBilans({ adherentId, prenom, sexe, bilans, mesures, coac
           </View>
         ) : null}
         <Texte doux petit style={{ marginTop: espace.m, fontStyle: 'italic' }}>
-          Lecture automatique d'après les repères des rapports. Elle ne remplace pas l'avis d'un professionnel de santé.
+          {court ? 'Lecture automatique, à compléter par votre coach.' : 'Lecture automatique d\'après les repères des rapports. Elle ne remplace pas l\'avis d\'un professionnel de santé.'}
         </Texte>
       </Carte>
 

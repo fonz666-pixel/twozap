@@ -159,6 +159,7 @@ export default function Seances() {
                 <View style={{ flex: 1 }}>
                   <Texte gras>{r.slot.activity?.nom}</Texte>
                   <Texte doux>{dateLongue(r.slot.debut)} à {heure(r.slot.debut)}</Texte>
+                  {r.slot.activity?.a_apporter ? <Texte petit style={{ marginTop: 4 }}><Texte petit gras>À apporter : </Texte>{r.slot.activity.a_apporter}</Texte> : null}
                 </View>
                 {r.avantage_id ? <Pastille texte="Offerte" couleur={couleurs.primaireFonce} /> : null}
               </View>

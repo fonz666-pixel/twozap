@@ -4,6 +4,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { Anneau } from '@/components/anneau';
+import { CarteNotifications } from '@/components/carte-notifications';
 import { MaJournee } from '@/components/ma-journee';
 import { Bouton, Carte, Ecran, Pastille, SousTitre, Texte } from '@/components/ui';
 import { useChargement, verifier } from '@/lib/donnees';
@@ -120,6 +121,7 @@ export default function Accueil() {
     <Ecran titre={`Bonjour ${profil?.prenom ?? ''}`} chargement={chargement && !d} erreur={erreur} recharger={recharger}>
       {d ? (
         <>
+          <CarteNotifications discret />
           <MaJournee adherentId={adherentId} />
 
           {/* Héros : la semaine en un coup d'œil */}
